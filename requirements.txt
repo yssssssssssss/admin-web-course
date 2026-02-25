@@ -1,0 +1,5 @@
+# 腾讯云点播 Python SDK
+qcloud-vod-python-sdk>=1.0.0
+
+# 其他依赖（如果需要）
+requests>=2.28.0

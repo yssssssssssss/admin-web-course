@@ -1,0 +1,45 @@
+{
+  "name": "admin-web",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "next start -p 8004",
+    "lint": "eslint"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.81.1",
+    "@types/dompurify": "^3.0.5",
+    "@types/jsdom": "^27.0.0",
+    "@types/quill": "^2.0.14",
+    "axios": "^1.13.2",
+    "cos-nodejs-sdk-v5": "^2.15.4",
+    "crypto-browserify": "^3.12.0",
+    "dompurify": "^3.3.1",
+    "jsdom": "^27.3.0",
+    "jsonwebtoken": "^9.0.3",
+    "lightningcss": "^1.30.2",
+    "lucide-react": "^0.555.0",
+    "next": "^16.0.10",
+    "quill": "^2.0.3",
+    "react": "^19.2.3",
+    "react-dom": "^19.2.3",
+    "react-window": "^2.2.3",
+    "tcplayer.js": "^5.3.4",
+    "tencentcloud-sdk-nodejs": "^4.1.144",
+    "video.js": "^8.23.4",
+    "vod-js-sdk-v6": "^1.7.1-beta.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4",
+    "@types/jsonwebtoken": "^9.0.10",
+    "@types/node": "^20",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "eslint": "^9",
+    "eslint-config-next": "16.0.3",
+    "tailwindcss": "^4",
+    "typescript": "^5"
+  }
+}

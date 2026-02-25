@@ -1,0 +1,51 @@
+/* 自定义select下拉选项的深色主题样式 */
+select {
+  /* 移除默认的箭头 */
+  appearance: none;
+  /* 添加自定义箭头 */
+  background-image: url('data:image/svg+xml;charset=UTF-8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>');
+  background-repeat: no-repeat;
+  background-position: right 0.5rem center;
+  background-size: 1em;
+  padding-right: 2rem;
+}
+
+/* 自定义下拉选项的样式 */
+select option {
+  background-color: #1e293b; /* slate-800 */
+  color: #f1f5f9; /* white */
+  padding: 0.5rem;
+}
+
+/* 选中选项的样式 */
+select option:checked {
+  background-color: #3b82f6; /* primary */
+  color: white;
+}
+
+/* 悬停选项的样式 */
+select option:hover {
+  background-color: #334155; /* slate-700 */
+}
+
+/* 禁用选项的样式 */
+select option:disabled {
+  background-color: #0f172a; /* slate-900 */
+  color: #64748b; /* slate-500 */
+}
+
+/* 确保select元素在不同状态下的样式一致 */
+select:focus {
+  outline: none;
+  box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.2); /* primary/20 */
+  border-color: #3b82f6; /* primary */
+}
+
+/* 禁用状态的样式 */
+select:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+  background-color: #0f172a; /* slate-900 */
+  border-color: #334155; /* slate-700 */
+  color: #64748b; /* slate-500 */
+}
