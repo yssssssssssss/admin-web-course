@@ -83,6 +83,7 @@ export function VideoEditModal({
     description: "",
     cover_image: ""
   };
+  const isRemoteCoverImage = /^https?:\/\//.test(coverImage);
 
   const disabled = useMemo(() => state !== "idle", [state]);
 
@@ -449,7 +450,7 @@ export function VideoEditModal({
         
         // 步骤1: 格式判断
         const isMp4 = videoFile.name.toLowerCase().endsWith('.mp4');
-        console.log('视频格式判断结果:', isMp4 ? 'MP4 (直传)' : '其他格式 (需转码)');
+        console.log('视频格式判断结果:', isMp4 ? 'MP4 (标准转码)' : '其他格式 (需转码)');
         
         // 使用腾讯云点播SDK上传
         const TcVod = (await import("vod-js-sdk-v6")).default;
@@ -457,8 +458,8 @@ export function VideoEditModal({
           getSignature: fetchUploadSignature,
         });
         
-        // 步骤2: 根据格式选择上传策略
-        const procedureParam = isMp4 ? undefined : 'transcodeMP4';
+        // 步骤2: 所有视频统一走标准转码，避免高码率源片直接入库
+        const procedureParam = 'transcodeMP4';
         
         // 生成唯一SessionContext作为回调匹配标识
         const sessionContext = `upload_${Date.now()}_${Math.random().toString(36).substring(2, 10)}`;
@@ -473,7 +474,7 @@ export function VideoEditModal({
         const uploader = tcVod.upload({
           mediaFile: videoFile,
           mediaName: title || videoFile.name,
-          // 非MP4格式使用转码任务流
+          // 所有格式使用转码任务流
           procedure: procedureParam, // 转码任务流模板，输出720p MP4
           SessionContext: sessionContext, // 用于回调匹配的唯一标识（首字母大写，尝试匹配腾讯云API参数名称）
           sessionContext: sessionContext, // 用于回调匹配的唯一标识（首字母小写，兼容旧版本SDK）
@@ -508,10 +509,8 @@ export function VideoEditModal({
           console.log('视频上传成功，临时播放地址:', finalPlaybackUrl);
         }
         
-        // 步骤5: 非MP4格式已在上传时指定了任务流，无需额外触发转码处理
-        if (!isMp4) {
-          console.log('非MP4格式视频，已在上传时指定了transcodeMP4任务流，等待自动转码完成');
-        }
+        // 步骤5: 已在上传时指定任务流，无需额外触发转码处理
+        console.log('视频已指定transcodeMP4任务流，等待自动转码完成');
         
         // 刷新媒体信息
         const mediaInfoResult = await refreshMediaInfo(result.fileId);
@@ -583,7 +582,7 @@ export function VideoEditModal({
           video_url: finalPlaybackUrl, // 使用最终确定的正式云点播URL
           class_name: currentCourseInfo.title || '未命名课程',
           transcoding_task_id: finalSessionContext, // 保存用于回调匹配的标识，确保不为空
-          transcoding_status: videoFile ? (isMp4 ? 'FINISH' : 'PROCESSING') : chapter.transcoding_status || 'FINISH' // 根据格式设置初始转码状态
+          transcoding_status: videoFile ? 'PROCESSING' : chapter.transcoding_status || 'FINISH'
         };
         
         console.log('保存编辑章节数据:', {
@@ -782,6 +781,7 @@ export function VideoEditModal({
                         fill
                         className="object-cover"
                         style={{ opacity: 0.6 }}
+                        unoptimized={isRemoteCoverImage}
                       />
                     </div>
                   )}

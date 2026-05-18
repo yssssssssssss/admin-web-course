@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { isLikelySourceVodUrl, isTranscodedVodUrl } from '@/lib/tencent-video-url';
 
 interface TranscodeStatusButtonProps {
   chapterId: string;
@@ -24,39 +25,42 @@ export function TranscodeStatusButton({
   onStatusChange
 }: TranscodeStatusButtonProps) {
   const [isLoading, setIsLoading] = useState(false);
-  
-  // 检查是否为MP4格式
-  const isMp4 = videoUrl && videoUrl.toLowerCase().endsWith('.mp4');
+  const normalizedStatus = String(transcodingStatus || '').toUpperCase();
+  const isSourceVodUrl = isLikelySourceVodUrl(videoUrl);
+  const isFinished = isTranscodedVodUrl(videoUrl) || (normalizedStatus === 'FINISH' && !isSourceVodUrl);
   
   // 格式化状态显示文本
   const getStatusText = () => {
-    if (isMp4 || transcodingStatus === 'FINISH') return '已转码';
-    if (transcodingStatus === 'PROCESSING') return '转码中';
+    if (isFinished) return '已转码';
+    if (isSourceVodUrl && transcodingTaskId) return '待同步';
+    if (normalizedStatus === 'PROCESSING') return '转码中';
     return '未转码';
   };
   
   // 获取状态样式
   const getStatusClass = () => {
-    if (isMp4 || transcodingStatus === 'FINISH') return 'bg-green-100 text-green-800';
-    if (transcodingStatus === 'PROCESSING') return 'bg-yellow-100 text-yellow-800 hover:bg-yellow-200 cursor-pointer';
+    if (isFinished) return 'bg-green-100 text-green-800';
+    if (isSourceVodUrl && transcodingTaskId) return 'bg-orange-100 text-orange-800 hover:bg-orange-200 cursor-pointer';
+    if (normalizedStatus === 'PROCESSING') return 'bg-yellow-100 text-yellow-800 hover:bg-yellow-200 cursor-pointer';
     return 'bg-slate-100 text-slate-800 hover:bg-slate-200 cursor-pointer';
   };
   
   // 获取按钮提示文本
   const getTitleText = () => {
-    if (isMp4 || transcodingStatus === 'FINISH') return ''; // 已转码状态无需提示
-    if (transcodingStatus === 'PROCESSING') return '点击刷新转码状态';
+    if (isFinished) return ''; // 已转码状态无需提示
+    if (isSourceVodUrl && transcodingTaskId) return '点击同步转码后的视频地址';
+    if (normalizedStatus === 'PROCESSING') return '点击刷新转码状态';
     return '点击开始转码';
   };
   
   // 处理按钮点击事件
   const handleClick = async () => {
-    if (isMp4 || transcodingStatus === 'FINISH') return;
+    if (isFinished) return;
     
     setIsLoading(true);
     
     try {
-      if (transcodingStatus === 'PROCESSING' && transcodingTaskId) {
+      if ((normalizedStatus === 'PROCESSING' || isSourceVodUrl) && transcodingTaskId) {
         // 刷新转码状态
         const response = await fetch(`/api/tencent/query-transcoding-status?taskId=${transcodingTaskId}`);
         const data = await response.json();
@@ -102,7 +106,7 @@ export function TranscodeStatusButton({
   };
   
   // 已转码状态显示静态标签
-  if (isMp4 || transcodingStatus === 'FINISH') {
+  if (isFinished) {
     return (
       <span className="px-3 py-1 rounded-full font-medium bg-green-100 text-green-800">
         已转码

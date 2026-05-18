@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { getSupabaseServiceClient } from '@/lib/supabase'
 import { describeMediaInfos } from '@/lib/tencent'
+import { hasTranscodedVideoOutput, isTranscodedVodUrl, pickBestVideoUrl } from '@/lib/tencent-video-url'
 import type { DescribeMediaInfosResponse } from 'tencentcloud-sdk-nodejs/tencentcloud/services/vod/v20180717/vod_models'
 
 export const runtime = 'nodejs'
@@ -30,13 +31,6 @@ type ParsedMediaInfo = {
   coverUrl: string
   duration: number | null
   quality: MediaQuality
-}
-
-const QUALITY_RANK: Record<MediaQuality, number> = {
-  '': 0,
-  other: 1,
-  mp4: 2,
-  hls: 3,
 }
 
 const extractFileId = (payload: VodEventPayload) => {
@@ -201,8 +195,9 @@ const parseMediaInfo = (data: DescribeMediaInfosResponse): ParsedMediaInfo => {
   const basicPlayUrl = typeof basic['PlayUrl'] === 'string' ? (basic['PlayUrl'] as string) : ''
   const basicMediaUrl = typeof basic['MediaUrl'] === 'string' ? (basic['MediaUrl'] as string) : ''
   
-  // 最终URL选择优先级
-  const mediaUrl = mp4UrlFromProcess || url720pMp4 || urlMp4 || basicPlayUrl || basicMediaUrl || ''
+  // 最终URL选择优先级统一交给共享选择器，避免源片 MP4 覆盖转码 MP4。
+  const fallbackMediaUrl = mp4UrlFromProcess || url720pMp4 || urlMp4 || basicPlayUrl || basicMediaUrl || ''
+  const mediaUrl = pickBestVideoUrl(info, fallbackMediaUrl)
   
   console.log(`[回调] parseMediaInfo: URL选择结果 - 从Process提取=${!!mp4UrlFromProcess}, 720pMP4=${!!url720pMp4}, MP4=${!!urlMp4}, basic=${!!basicPlayUrl}`)
   console.log(`[回调] parseMediaInfo: 最终选择URL=${mediaUrl.substring(0, 80)}...`)
@@ -232,7 +227,9 @@ const parseMediaInfo = (data: DescribeMediaInfosResponse): ParsedMediaInfo => {
   
   // 确定质量
   let quality: MediaQuality = ''
-  if (mp4UrlFromProcess || url720pMp4 || urlMp4) {
+  if (mediaUrl.toLowerCase().includes('.m3u8')) {
+    quality = 'hls'
+  } else if (hasTranscodedVideoOutput(info) || isTranscodedVodUrl(mediaUrl) || mp4UrlFromProcess || url720pMp4 || urlMp4) {
     quality = 'mp4'
   } else if (mediaUrl) {
     quality = 'other'
@@ -244,22 +241,6 @@ const parseMediaInfo = (data: DescribeMediaInfosResponse): ParsedMediaInfo => {
     duration,
     quality,
   }
-}
-
-const detectUrlQuality = (url?: string | null): MediaQuality => {
-  if (!url) return ''
-  const lower = url.toLowerCase()
-  if (lower.includes('.m3u8')) return 'hls'
-  if (lower.includes('.mp4')) return 'mp4'
-  return 'other'
-}
-
-const shouldReplaceVideoUrl = (currentUrl: string | null | undefined, incomingUrl: string, incomingQuality: MediaQuality) => {
-  if (!incomingUrl) return false
-  if (!currentUrl) return true
-  const currentQuality = detectUrlQuality(currentUrl)
-  const nextQuality = incomingQuality || detectUrlQuality(incomingUrl)
-  return QUALITY_RANK[nextQuality] > QUALITY_RANK[currentQuality]
 }
 
 export async function POST(request: Request) {
@@ -434,19 +415,23 @@ export async function POST(request: Request) {
     // 多重匹配策略，确保回调能可靠匹配到记录
     let matched = false;
     
+    const hasAffectedRows = (count: number | null) => (count ?? 0) > 0
+
     // 1. 优先使用 SessionContext 匹配记录（这是主要的匹配方式）
     if (sessionContext) {
       console.log(`[回调] ${requestId} 执行数据库更新: table=course_chapters, transcoding_task_id=${sessionContext}`)
       const { error: chapterError, count: chapterCount } = await supabase
         .from('course_chapters')
-        .update(updatePayload)
+        .update(updatePayload, { count: 'exact' })
         .eq('transcoding_task_id', sessionContext)
       
       if (chapterError) {
         console.error(`[回调] ${requestId} 通过SessionContext更新章节状态失败`, chapterError)
-      } else {
+      } else if (hasAffectedRows(chapterCount)) {
         console.log(`[回调] ${requestId} 成功通过SessionContext更新章节: SessionContext=${sessionContext}, 更新字段=${Object.keys(updatePayload).join(', ')}, 影响行数=${chapterCount || 0}`)
         matched = true;
+      } else {
+        console.warn(`[回调] ${requestId} SessionContext未匹配到记录: SessionContext=${sessionContext}, 将继续尝试FileId匹配`)
       }
     }
     
@@ -459,14 +444,16 @@ export async function POST(request: Request) {
       // 先尝试精确匹配FileId
       const { error: chapterErrorByFileId, count: chapterCountByFileId } = await supabase
         .from('course_chapters')
-        .update(updatePayload)
+        .update(updatePayload, { count: 'exact' })
         .eq('transcoding_task_id', fileId)
       
       if (chapterErrorByFileId) {
         console.error(`[回调] ${requestId} 通过FileId更新章节状态失败`, chapterErrorByFileId)
-      } else if (chapterCountByFileId && chapterCountByFileId > 0) {
+      } else if (hasAffectedRows(chapterCountByFileId)) {
         console.log(`[回调] ${requestId} 成功通过FileId更新章节: FileId=${fileId}, 更新字段=${Object.keys(updatePayload).join(', ')}, 影响行数=${chapterCountByFileId}`)
         matched = true;
+      } else {
+        console.warn(`[回调] ${requestId} FileId未精确匹配到记录: FileId=${fileId}`)
       }
       
       // 如果FileId精确匹配失败，尝试使用video_url包含FileId进行匹配
@@ -474,14 +461,16 @@ export async function POST(request: Request) {
         console.log(`[回调] ${requestId} 通过URL匹配执行数据库更新: table=course_chapters, video_url like %${fileId}%`)
         const { error: urlMatchError, count: urlMatchCount } = await supabase
           .from('course_chapters')
-          .update(updatePayload)
+          .update(updatePayload, { count: 'exact' })
           .like('video_url', `%${fileId}%`)
         
         if (urlMatchError) {
           console.error(`[回调] ${requestId} 通过URL匹配更新章节失败`, urlMatchError)
-        } else {
+        } else if (hasAffectedRows(urlMatchCount)) {
           console.log(`[回调] ${requestId} 成功通过URL匹配更新章节: FileId=${fileId}, 更新字段=${Object.keys(updatePayload).join(', ')}, 影响行数=${urlMatchCount || 0}`)
           matched = true;
+        } else {
+          console.warn(`[回调] ${requestId} URL匹配未命中: video_url like %${fileId}%`)
         }
       }
       
@@ -490,15 +479,17 @@ export async function POST(request: Request) {
         console.log(`[回调] ${requestId} 通过文件名匹配执行数据库更新: table=course_chapters, video_url like %${fileId}% AND title like %${fileName}%`)
         const { error: nameMatchError, count: nameMatchCount } = await supabase
           .from('course_chapters')
-          .update(updatePayload)
+          .update(updatePayload, { count: 'exact' })
           .like('video_url', `%${fileId}%`)
           .like('title', `%${fileName}%`)
         
         if (nameMatchError) {
           console.error(`[回调] ${requestId} 通过文件名匹配更新章节失败`, nameMatchError)
-        } else {
+        } else if (hasAffectedRows(nameMatchCount)) {
           console.log(`[回调] ${requestId} 成功通过文件名匹配更新章节: FileId=${fileId}, FileName=${fileName}, 更新字段=${Object.keys(updatePayload).join(', ')}, 影响行数=${nameMatchCount || 0}`)
           matched = true;
+        } else {
+          console.warn(`[回调] ${requestId} 文件名辅助匹配未命中: FileId=${fileId}, FileName=${fileName}`)
         }
       }
     }

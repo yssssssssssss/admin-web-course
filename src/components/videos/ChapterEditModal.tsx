@@ -148,7 +148,7 @@ const ChapterEditModal: React.FC<ChapterEditModalProps> = ({
       
       // 步骤1: 格式判断
       const isMp4 = file.name.toLowerCase().endsWith('.mp4');
-      console.log('视频格式判断结果:', isMp4 ? 'MP4 (直传)' : '其他格式 (需转码)');
+      console.log('视频格式判断结果:', isMp4 ? 'MP4 (标准转码)' : '其他格式 (需转码)');
       
       // 使用腾讯云点播SDK上传
       const TcVod = (await import("vod-js-sdk-v6")).default;
@@ -156,8 +156,8 @@ const ChapterEditModal: React.FC<ChapterEditModalProps> = ({
         getSignature: fetchUploadSignature,
       });
       
-      // 步骤2: 根据格式选择上传策略
-      const procedureParam = isMp4 ? undefined : 'transcodeMP4';
+      // 步骤2: 所有视频统一走标准转码，避免高码率源片直接入库
+      const procedureParam = 'transcodeMP4';
       
       // 生成唯一SessionContext作为回调匹配标识
       const sessionContext = `upload_${Date.now()}_${Math.random().toString(36).substring(2, 10)}`;
@@ -172,7 +172,7 @@ const ChapterEditModal: React.FC<ChapterEditModalProps> = ({
       const uploader = tcVod.upload({
         mediaFile: file,
         mediaName: file.name,
-        // 非MP4格式使用转码任务流
+        // 所有格式使用转码任务流
         procedure: procedureParam, // 转码任务流模板，输出720p MP4
         SessionContext: sessionContext, // 用于回调匹配的唯一标识（首字母大写，尝试匹配腾讯云API参数名称）
         sessionContext: sessionContext, // 用于回调匹配的唯一标识（首字母小写，兼容旧版本SDK）
@@ -201,10 +201,8 @@ const ChapterEditModal: React.FC<ChapterEditModalProps> = ({
         setNewVideoUrl(result.video.url);
         console.log('视频上传成功，临时播放地址:', result.video.url);
         
-        // 步骤6: 非MP4格式已在上传时指定了任务流，无需额外触发转码处理
-        if (!isMp4) {
-          console.log('非MP4格式视频，已在上传时指定了transcodeMP4任务流，等待自动转码完成');
-        }
+          // 步骤6: 已在上传时指定任务流，无需额外触发转码处理
+          console.log('视频已指定transcodeMP4任务流，等待自动转码完成');
         
         // 步骤7: 刷新媒体信息，获取正式云点播URL
         const mediaInfoResult = await refreshMediaInfo(result.fileId);
@@ -233,9 +231,9 @@ const ChapterEditModal: React.FC<ChapterEditModalProps> = ({
               // 步骤5: 使用正式URL更新数据库状态
               if (selectedChapter.id) {
                 try {
-                  const transcodingStatus = isMp4 ? 'FINISH' : 'PROCESSING';
+                  const transcodingStatus = 'PROCESSING';
                   // 确保transcoding_task_id不为空
-                  const finalTranscodingTaskId = sessionContext || result.fileId || `chapter_edit_${Date.now()}_fallback`;
+                  const finalTranscodingTaskId = result.fileId || sessionContext || `chapter_edit_${Date.now()}_fallback`;
                   
                   const updateData = {
                     video_url: formalUrl, // 使用正式URL更新数据库
@@ -266,9 +264,9 @@ const ChapterEditModal: React.FC<ChapterEditModalProps> = ({
               // 如果未能获取到正式URL，则使用临时URL更新数据库
               if (selectedChapter.id) {
                 try {
-                  const transcodingStatus = isMp4 ? 'FINISH' : 'PROCESSING';
+                  const transcodingStatus = 'PROCESSING';
                   // 确保transcoding_task_id不为空
-                  const finalTranscodingTaskId = sessionContext || result.fileId || `chapter_edit_${Date.now()}_fallback`;
+                  const finalTranscodingTaskId = result.fileId || sessionContext || `chapter_edit_${Date.now()}_fallback`;
                   
                   const updateData = {
                     video_url: result.video.url,
@@ -292,9 +290,9 @@ const ChapterEditModal: React.FC<ChapterEditModalProps> = ({
             // 如果未能获取到正式URL，则使用临时URL更新数据库
             if (selectedChapter.id) {
               try {
-                const transcodingStatus = isMp4 ? 'FINISH' : 'PROCESSING';
+                const transcodingStatus = 'PROCESSING';
                 // 确保transcoding_task_id不为空
-                const finalTranscodingTaskId = sessionContext || result.fileId || `chapter_edit_${Date.now()}_fallback`;
+                const finalTranscodingTaskId = result.fileId || sessionContext || `chapter_edit_${Date.now()}_fallback`;
                 
                 const updateData = {
                   video_url: result.video.url,
@@ -318,9 +316,9 @@ const ChapterEditModal: React.FC<ChapterEditModalProps> = ({
           // 如果未能获取到正式URL，则使用临时URL更新数据库
           if (selectedChapter.id) {
             try {
-              const transcodingStatus = isMp4 ? 'FINISH' : 'PROCESSING';
+              const transcodingStatus = 'PROCESSING';
               // 确保transcoding_task_id不为空
-              const finalTranscodingTaskId = sessionContext || result.fileId || `chapter_edit_${Date.now()}_fallback`;
+              const finalTranscodingTaskId = result.fileId || sessionContext || `chapter_edit_${Date.now()}_fallback`;
               
               const updateData = {
                 video_url: result.video.url,

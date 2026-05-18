@@ -1,8 +1,29 @@
 import { NextResponse } from 'next/server'
 import { getSupabaseServiceClient } from '@/lib/supabase'
 import { describeMediaInfos } from '@/lib/tencent'
+import { hasTranscodedVideoOutput, isLikelySourceVodUrl, pickBestVideoUrl } from '@/lib/tencent-video-url'
 
 export const runtime = 'nodejs'
+
+const isBlank = (value?: string | null) => !value || !value.trim()
+
+const getMediaInfoSet = (mediaData: any) => {
+  const data = mediaData?.success ? mediaData.data : mediaData
+  return data?.MediaInfoSet || []
+}
+
+const getMediaTranscodeState = (info: any) => {
+  const transcodeTaskSet = info?.TranscodeInfo?.TranscodeTaskSet || []
+  const procedureTaskSet = info?.ProcedureInfo?.ProcedureTaskSet || []
+  const statuses = [...transcodeTaskSet, ...procedureTaskSet]
+    .map((task) => String(task?.Status || '').toUpperCase())
+    .filter(Boolean)
+
+  return {
+    isComplete: statuses.some((status) => status === 'SUCCESS' || status === 'FINISH') || hasTranscodedVideoOutput(info),
+    isFailed: statuses.some((status) => status === 'FAIL' || status === 'FAILED' || status === 'TERMINATED'),
+  }
+}
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url)
@@ -45,50 +66,14 @@ export async function GET(request: Request) {
         const mediaData = await describeMediaInfos([taskId])
         
         // 解析媒体信息
-        const mediaInfoSet = mediaData.MediaInfoSet || []
+        const mediaInfoSet = getMediaInfoSet(mediaData)
         if (mediaInfoSet.length > 0) {
           const info = mediaInfoSet[0]
           
-          // 检查转码任务状态
-          const transcodeTaskSet = info.TranscodeInfo?.TranscodeTaskSet || []
-          const procedureTaskSet = info.ProcedureInfo?.ProcedureTaskSet || []
-          
-          let isTranscodeComplete = false
-          let isTranscodeFailed = false
-          let bestUrl = ''
-          
-          // 检查转码任务
-          for (const task of transcodeTaskSet) {
-            if (task.Status === 'SUCCESS') {
-              isTranscodeComplete = true
-              break
-            } else if (task.Status === 'FAIL') {
-              isTranscodeFailed = true
-              break
-            }
-          }
-          
-          // 检查任务流
-          for (const task of procedureTaskSet) {
-            if (task.Status === 'SUCCESS') {
-              isTranscodeComplete = true
-              break
-            } else if (task.Status === 'FAIL') {
-              isTranscodeFailed = true
-              break
-            }
-          }
+          const { isComplete: isTranscodeComplete, isFailed: isTranscodeFailed } = getMediaTranscodeState(info)
           
           // 获取转码后的视频URL
-          if (isTranscodeComplete) {
-            const transcodeSet = info.TranscodeInfo?.TranscodeSet || []
-            for (const transcode of transcodeSet) {
-              if (transcode.Status === 'SUCCESS' && transcode.Url) {
-                bestUrl = transcode.Url
-                break
-              }
-            }
-          }
+          const bestUrl = isTranscodeComplete ? pickBestVideoUrl(info) : ''
           
           // 查找使用该taskId的章节
           const { data: chaptersWithTaskId, error: chaptersError } = await supabase
@@ -101,12 +86,14 @@ export async function GET(request: Request) {
             console.error('查询使用该taskId的章节失败:', chaptersError)
           } else if (chaptersWithTaskId && chaptersWithTaskId.length > 0) {
             // 更新章节的转码状态和视频URL
+            const updatePayload: Record<string, string> = {
+              transcoding_status: isTranscodeComplete ? 'FINISH' : isTranscodeFailed ? 'FAILED' : 'PROCESSING',
+            }
+            if (bestUrl) updatePayload.video_url = bestUrl
+
             await supabase
               .from('course_chapters')
-              .update({
-                transcoding_status: isTranscodeComplete ? 'FINISH' : isTranscodeFailed ? 'FAILED' : 'PROCESSING',
-                video_url: bestUrl
-              })
+              .update(updatePayload)
               .eq('id', chaptersWithTaskId[0].id)
           }
           
@@ -130,12 +117,20 @@ export async function GET(request: Request) {
       return NextResponse.json({ error: '未找到对应的转码任务' }, { status: 404 })
     }
     
-    // 2. 如果转码状态不是 FINISH 或 FAILED，查询腾讯云获取最新状态
+    // 2. 需要查询腾讯云的场景：
+    // - 仍在处理中
+    // - 已完成但video_url为空（用于历史回填）
+    // - 已完成但仍是腾讯云源片地址（转码产物后补）
     let latestStatus = chapter.transcoding_status
     let latestVideoUrl = chapter.video_url
     let latestError = chapter.transcoding_error
     
-    if (latestStatus === 'PROCESSING' || latestStatus === 'UPLOADING') {
+    const shouldSyncFromTencent =
+      latestStatus === 'PROCESSING' ||
+      latestStatus === 'UPLOADING' ||
+      (latestStatus === 'FINISH' && (isBlank(latestVideoUrl) || isLikelySourceVodUrl(latestVideoUrl)))
+
+    if (shouldSyncFromTencent) {
       try {
         // 获取最新媒体信息，使用chapter的transcoding_task_id而不是taskId参数
         // 因为当使用chapterId查询时，taskId参数可能为空
@@ -143,54 +138,17 @@ export async function GET(request: Request) {
         const mediaData = await describeMediaInfos([mediaFileId])
         
         // 解析媒体信息
-        const mediaInfoSet = mediaData.MediaInfoSet || []
+        const mediaInfoSet = getMediaInfoSet(mediaData)
         if (mediaInfoSet.length > 0) {
           const info = mediaInfoSet[0]
           
-          // 检查转码任务状态
-          const transcodeTaskSet = info.TranscodeInfo?.TranscodeTaskSet || []
-          const procedureTaskSet = info.ProcedureInfo?.ProcedureTaskSet || []
-          
-          let isTranscodeComplete = false
-          let isTranscodeFailed = false
-          
-          // 检查转码任务
-          for (const task of transcodeTaskSet) {
-            if (task.Status === 'SUCCESS') {
-              isTranscodeComplete = true
-              break
-            } else if (task.Status === 'FAIL') {
-              isTranscodeFailed = true
-              break
-            }
-          }
-          
-          // 检查任务流
-          for (const task of procedureTaskSet) {
-            if (task.Status === 'SUCCESS') {
-              isTranscodeComplete = true
-              break
-            } else if (task.Status === 'FAIL') {
-              isTranscodeFailed = true
-              break
-            }
-          }
+          const { isComplete: isTranscodeComplete, isFailed: isTranscodeFailed } = getMediaTranscodeState(info)
           
           // 更新状态
           if (isTranscodeComplete) {
             latestStatus = 'FINISH'
-            
-            // 获取转码后的视频URL
-            const transcodeSet = info.TranscodeInfo?.TranscodeSet || []
-            let bestUrl = ''
-            
-            for (const transcode of transcodeSet) {
-              if (transcode.Status === 'SUCCESS' && transcode.Url) {
-                bestUrl = transcode.Url
-                break
-              }
-            }
-            
+
+            const bestUrl = pickBestVideoUrl(info, latestVideoUrl)
             if (bestUrl) {
               latestVideoUrl = bestUrl
             }
@@ -199,6 +157,13 @@ export async function GET(request: Request) {
           } else if (isTranscodeFailed) {
             latestStatus = 'FAILED'
             latestError = '转码失败'
+          } else if (isBlank(latestVideoUrl)) {
+            // 状态未变化但缺失URL，尝试回填可用播放地址
+            const bestUrl = pickBestVideoUrl(info, latestVideoUrl)
+            if (bestUrl) {
+              latestVideoUrl = bestUrl
+              latestError = null
+            }
           }
           
           // 如果状态有变化，更新数据库
