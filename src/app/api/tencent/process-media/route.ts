@@ -278,13 +278,7 @@ async function executeProcedure(fileId: string, procedureName: string) {
     if (!process.env.TENCENT_SECRET_ID || !process.env.TENCENT_SECRET_KEY) {
       throw new Error('腾讯云凭据未配置')
     }
-    
-    // 输出凭据信息（仅用于调试，生产环境应移除）
-    console.log('腾讯云凭据配置:', {
-      secretId: process.env.TENCENT_SECRET_ID?.substring(0, 10) + '...', // 仅显示前10个字符
-      secretKey: process.env.TENCENT_SECRET_KEY?.substring(0, 10) + '...', // 仅显示前10个字符
-      procedureName
-    })
+    console.log('开始执行任务流:', { procedureName })
     
     // 首先尝试使用SDK调用
     try {

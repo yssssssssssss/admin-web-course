@@ -36,6 +36,7 @@
 | user_avatar | string | 头像 |
 | title | string | 标题 |
 | content | string | 正文 |
+| content_html | string | 富文本正文（保留下划线样式用于跨端同步） |
 | images | string[] | 图片 |
 
 ## 依赖
@@ -43,4 +44,3 @@
 
 ## 变更历史
 - [202601272348_home_students_case_search](../../history/2026-01/202601272348_home_students_case_search/) - 新增 /api/cases/search（published-only）
-

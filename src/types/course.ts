@@ -3,6 +3,7 @@ export type Course = {
   title: string
   description?: string | null
   cover_image?: string | null
+  sort_number?: number | null
   video_url?: string | null
   vod_file_id?: string | null
   transcode_status?: string | null
@@ -12,4 +13,5 @@ export type Course = {
   space_id?: string | null
   owner_id?: string | null
   onshow?: boolean | null
+  is_free?: boolean | null
 }

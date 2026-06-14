@@ -2,10 +2,12 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { CaseRecord } from "@/lib/services/cases";
+import "quill/dist/quill.snow.css";
 
 const emptyCase: CaseRecord = {
   title: "",
   content: "",
+  content_html: "",
   images: [],
   tags: [],
   related_products: [],
@@ -13,6 +15,20 @@ const emptyCase: CaseRecord = {
   user_name: "",
   user_avatar: "",
   is_pinned: false,
+};
+
+const escapeHtml = (input: string): string => {
+  return input
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+};
+
+const plainTextToHtml = (text: string): string => {
+  if (!text.trim()) return "";
+  return `<p>${escapeHtml(text).replace(/\n/g, "<br />")}</p>`;
 };
 
 // 产品标签类型
@@ -286,6 +302,139 @@ const CaseListItem = React.memo(({
 
 CaseListItem.displayName = 'CaseListItem';
 
+const CaseRichTextEditor = ({
+  initialHtml,
+  initialText,
+  onChange,
+}: {
+  initialHtml?: string | null;
+  initialText: string;
+  onChange: (value: { html: string; text: string }) => void;
+}) => {
+  const editorRef = useRef<HTMLDivElement | null>(null);
+  const quillRef = useRef<import("quill").default | null>(null);
+  const onChangeRef = useRef(onChange);
+  const initialHtmlRef = useRef(initialHtml || "");
+  const initialTextRef = useRef(initialText || "");
+
+  useEffect(() => {
+    onChangeRef.current = onChange;
+  }, [onChange]);
+
+  useEffect(() => {
+    let mounted = true;
+    let cleanupTextChange: (() => void) | null = null;
+    const editorElement = editorRef.current;
+
+    const init = async () => {
+      if (!editorElement || quillRef.current || !mounted) return;
+      const Quill = (await import("quill")).default;
+      if (!mounted || !editorElement) return;
+
+      const quill = new Quill(editorElement, {
+        theme: "snow",
+        placeholder: "请输入正文内容",
+        modules: {
+          toolbar: [["bold", "italic", "underline"], [{ list: "ordered" }, { list: "bullet" }], ["clean"]],
+        },
+      });
+
+      quillRef.current = quill;
+
+      const startHtml = initialHtmlRef.current.trim() || plainTextToHtml(initialTextRef.current);
+      if (startHtml) {
+        quill.clipboard.dangerouslyPasteHTML(startHtml);
+      }
+
+      const syncValue = () => {
+        const html = quill.root.innerHTML;
+        const text = quill
+          .getText()
+          .replace(/\u00a0/g, " ")
+          .replace(/\n+$/g, "")
+          .trim();
+        onChangeRef.current({ html, text });
+      };
+
+      syncValue();
+      quill.on("text-change", syncValue);
+      cleanupTextChange = () => quill.off("text-change", syncValue);
+    };
+
+    void init();
+
+    return () => {
+      mounted = false;
+      cleanupTextChange?.();
+      quillRef.current = null;
+      if (editorElement) {
+        editorElement.innerHTML = "";
+      }
+    };
+  }, []);
+
+  return (
+    <div className="case-rich-text-editor rounded-xl border bg-gray-800/50" style={{ borderColor: "var(--border)" }}>
+      <div ref={editorRef} />
+      <style jsx global>{`
+        .case-rich-text-editor .ql-toolbar.ql-snow {
+          border: 0;
+          border-bottom: 1px solid var(--border);
+          background: rgba(15, 23, 42, 0.45);
+        }
+        .case-rich-text-editor .ql-container.ql-snow {
+          border: 0;
+          color: #ffffff;
+        }
+        .case-rich-text-editor .ql-editor {
+          min-height: 170px;
+          font-size: 14px;
+          color: #ffffff;
+          white-space: pre-wrap;
+          overflow-wrap: anywhere;
+          word-break: break-word;
+          line-height: 1.65;
+          outline: none;
+        }
+        .case-rich-text-editor .ql-toolbar .ql-stroke {
+          stroke: #e5e7eb;
+        }
+        .case-rich-text-editor .ql-toolbar .ql-fill {
+          fill: #e5e7eb;
+        }
+        .case-rich-text-editor .ql-toolbar .ql-picker {
+          color: #e5e7eb;
+        }
+        .case-rich-text-editor .ql-toolbar button:hover .ql-stroke,
+        .case-rich-text-editor .ql-toolbar button.ql-active .ql-stroke {
+          stroke: #60a5fa;
+        }
+        .case-rich-text-editor .ql-toolbar button:hover .ql-fill,
+        .case-rich-text-editor .ql-toolbar button.ql-active .ql-fill {
+          fill: #60a5fa;
+        }
+        .case-rich-text-editor .ql-toolbar .ql-picker-label:hover,
+        .case-rich-text-editor .ql-toolbar .ql-picker-label.ql-active {
+          color: #60a5fa;
+        }
+        .case-rich-text-editor .ql-editor.ql-blank::before {
+          color: rgba(255, 255, 255, 0.45);
+          font-style: normal;
+        }
+        .case-rich-text-editor .ql-editor u,
+        .case-rich-text-editor .ql-editor ins {
+          text-decoration-line: underline;
+          text-decoration-style: wavy;
+          text-decoration-color: #8b0000;
+        }
+        .case-rich-text-editor .ql-editor li {
+          color: #ffffff;
+        }
+      `}</style>
+    </div>
+  );
+};
+
 // 案例详情弹窗组件
 const CaseDetailModal = ({
   caseData,
@@ -302,11 +451,16 @@ const CaseDetailModal = ({
   onDelete: (id?: string) => void;
   saving: boolean;
 }) => {
-  const [form, setForm] = useState<CaseRecord>(caseData);
+  const [form, setForm] = useState<CaseRecord>(() => ({
+    ...caseData,
+    content_html: caseData.content_html || "",
+  }));
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const avatarInputRef = useRef<HTMLInputElement | null>(null);
   const [uploading, setUploading] = useState(false);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
+  const [dragIndex, setDragIndex] = useState<number | null>(null);
+  const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
 
   const uploadImage = async (file: File, folder: string = "cases") => {
     const formData = new FormData();
@@ -353,6 +507,34 @@ const CaseDetailModal = ({
 
   const removeImage = (idx: number) => {
     setForm((prev) => ({ ...prev, images: prev.images.filter((_, i) => i !== idx) }));
+  };
+
+  const moveImage = (from: number, to: number) => {
+    if (from === to) return;
+
+    setForm((prev) => {
+      const nextImages = [...(prev.images || [])];
+      const [moved] = nextImages.splice(from, 1);
+      nextImages.splice(to, 0, moved);
+      return { ...prev, images: nextImages };
+    });
+  };
+
+  const handleImageDragStart = (idx: number) => {
+    setDragIndex(idx);
+    setDragOverIndex(idx);
+  };
+
+  const handleImageDrop = (targetIndex: number) => {
+    if (dragIndex === null) return;
+    moveImage(dragIndex, targetIndex);
+    setDragIndex(null);
+    setDragOverIndex(null);
+  };
+
+  const handleImageDragEnd = () => {
+    setDragIndex(null);
+    setDragOverIndex(null);
   };
 
   return (
@@ -433,25 +615,60 @@ const CaseDetailModal = ({
         {/* 正文 */}
         <div>
           <label className="block text-sm text-muted mb-2">正文</label>
-          <textarea
-            className="w-full rounded-xl border px-3 py-3 text-sm text-white bg-gray-800/50"
-            style={{ borderColor: "var(--border)" }}
-            placeholder="请输入正文内容"
-            rows={6}
-            value={form.content}
-            onChange={(e) => setForm((prev) => ({ ...prev, content: e.target.value }))}
+          <CaseRichTextEditor
+            initialHtml={form.content_html}
+            initialText={form.content}
+            onChange={({ html, text }) =>
+              setForm((prev) => {
+                if (prev.content === text && (prev.content_html || "") === html) {
+                  return prev;
+                }
+                return {
+                  ...prev,
+                  content: text,
+                  content_html: html,
+                };
+              })
+            }
           />
         </div>
 
         {/* 图片 */}
         <div>
-          <label className="block text-sm text-muted mb-2">图片</label>
+          <div className="mb-2 flex items-center justify-between gap-3">
+            <label className="block text-sm text-muted">图片</label>
+            <span className="text-xs text-muted">拖拽图片可调整顺序</span>
+          </div>
           <div className="flex flex-wrap gap-2">
             {(form.images || []).map((img, idx) => (
-              <div key={idx} className="relative h-20 w-20 overflow-hidden rounded-lg bg-gray-700">
+              <div
+                key={`${img}-${idx}`}
+                className={`relative h-20 w-20 overflow-hidden rounded-lg bg-gray-700 transition-all ${
+                  dragIndex === idx ? "scale-95 opacity-60 ring-2 ring-blue-400/60" : ""
+                } ${
+                  dragOverIndex === idx && dragIndex !== idx ? "ring-2 ring-blue-400 border border-blue-400/60" : ""
+                }`}
+                draggable
+                onDragStart={() => handleImageDragStart(idx)}
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  if (dragOverIndex !== idx) {
+                    setDragOverIndex(idx);
+                  }
+                }}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  handleImageDrop(idx);
+                }}
+                onDragEnd={handleImageDragEnd}
+              >
                 <img src={img} alt="" className="w-full h-full object-cover" />
+                <div className="absolute left-1 top-1 rounded bg-black/60 px-1 text-[10px] text-white cursor-grab active:cursor-grabbing">
+                  ⋮⋮
+                </div>
                 <button
                   className="absolute right-1 top-1 rounded bg-black/60 px-1 text-[10px] text-white hover:bg-red-500"
+                  type="button"
                   onClick={() => removeImage(idx)}
                 >
                   ×
@@ -543,6 +760,7 @@ export function CasesManager() {
       const payload = {
         title: caseData.title,
         content: caseData.content,
+        content_html: caseData.content_html || null,
         images: caseData.images || [],
         tags: caseData.tags || [],
         related_products: caseData.related_products || [],
@@ -556,7 +774,15 @@ export function CasesManager() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
-      if (!res.ok) throw new Error("保存失败");
+      const responsePayload = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        const message =
+          typeof responsePayload?.error === "string" ? responsePayload.error : "保存失败";
+        throw new Error(message);
+      }
+      if (typeof responsePayload?.warning === "string") {
+        setError(responsePayload.warning);
+      }
       setEditingCase(null);
       setIsNewCase(false);
       await fetchList();

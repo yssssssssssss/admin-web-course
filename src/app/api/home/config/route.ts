@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { fetchHomeConfig, saveHomeConfig, createConfigVersion } from "@/lib/services/homeConfig";
+import { fetchHomeConfig, saveHomeConfig } from "@/lib/services/homeConfig";
 import { getSessionUser } from "@/lib/server-session";
 
 export async function GET() {
@@ -30,11 +30,6 @@ export async function POST(request: Request) {
     }
 
     const result = await saveHomeConfig(config, session.userId);
-    try {
-      await createConfigVersion(session.userId, config);
-    } catch (e) {
-      console.warn("[HOME CONFIG] auto version create failed", e);
-    }
     return NextResponse.json({ success: true, ...result });
   } catch (error) {
     console.error("[HOME CONFIG] save error", error);

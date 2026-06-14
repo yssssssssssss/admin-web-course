@@ -1,0 +1,14 @@
+{
+  "name": "tencent-cos-upload-kit",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Portable Tencent COS toolkit for Python and Node.js",
+  "main": "cos_uploader.js",
+  "scripts": {
+    "check": "node --check cos_uploader.js"
+  },
+  "dependencies": {
+    "cos-nodejs-sdk-v5": "^2.15.4",
+    "dotenv": "^17.2.3"
+  }
+}

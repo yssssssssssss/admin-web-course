@@ -1,0 +1,768 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>微信第三方平台授权与发布流程 Demo</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f6f7f9;
+      --panel: #ffffff;
+      --panel-soft: #eef3f7;
+      --text: #1d2733;
+      --muted: #667485;
+      --line: #dce3ea;
+      --accent: #0f7c66;
+      --accent-strong: #085a49;
+      --blue: #2368b2;
+      --amber: #a96f00;
+      --red: #b3261e;
+      --shadow: 0 18px 50px rgba(28, 40, 54, 0.10);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      background:
+        linear-gradient(180deg, rgba(255,255,255,0.8), rgba(246,247,249,0.92)),
+        radial-gradient(circle at top left, rgba(15,124,102,0.14), transparent 34%),
+        var(--bg);
+      color: var(--text);
+    }
+
+    button, input {
+      font: inherit;
+    }
+
+    .shell {
+      min-height: 100vh;
+      display: grid;
+      grid-template-columns: 300px minmax(0, 1fr);
+    }
+
+    aside {
+      border-right: 1px solid var(--line);
+      background: rgba(255,255,255,0.78);
+      backdrop-filter: blur(12px);
+      padding: 28px 22px;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow: auto;
+    }
+
+    main {
+      padding: 30px;
+    }
+
+    .eyebrow {
+      margin: 0 0 8px;
+      color: var(--accent);
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0;
+      text-transform: uppercase;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 28px;
+      line-height: 1.15;
+      letter-spacing: 0;
+    }
+
+    h2 {
+      margin: 0;
+      font-size: 18px;
+      line-height: 1.25;
+      letter-spacing: 0;
+    }
+
+    h3 {
+      margin: 0;
+      font-size: 15px;
+      letter-spacing: 0;
+    }
+
+    p {
+      margin: 0;
+      line-height: 1.55;
+    }
+
+    .intro {
+      color: var(--muted);
+      margin-top: 14px;
+      font-size: 14px;
+    }
+
+    .legend {
+      margin-top: 28px;
+      display: grid;
+      gap: 10px;
+    }
+
+    .legend-item {
+      display: grid;
+      grid-template-columns: 12px 1fr;
+      gap: 10px;
+      align-items: center;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 999px;
+      background: var(--accent);
+    }
+
+    .dot.blue { background: var(--blue); }
+    .dot.amber { background: var(--amber); }
+    .dot.red { background: var(--red); }
+
+    .nav {
+      margin-top: 30px;
+      display: grid;
+      gap: 8px;
+    }
+
+    .nav button {
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--muted);
+      text-align: left;
+      padding: 10px 12px;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: 160ms ease;
+    }
+
+    .nav button:hover {
+      color: var(--text);
+      background: var(--panel-soft);
+    }
+
+    .nav button.active {
+      color: var(--accent-strong);
+      border-color: rgba(15,124,102,0.28);
+      background: rgba(15,124,102,0.10);
+      font-weight: 750;
+    }
+
+    .topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 18px;
+      margin-bottom: 22px;
+    }
+
+    .status {
+      min-width: 240px;
+      background: var(--panel);
+      border: 1px solid var(--line);
+      box-shadow: var(--shadow);
+      border-radius: 8px;
+      padding: 14px;
+    }
+
+    .status-label {
+      font-size: 12px;
+      color: var(--muted);
+      margin-bottom: 6px;
+    }
+
+    .status-value {
+      font-size: 14px;
+      font-weight: 760;
+    }
+
+    .grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.1fr) minmax(320px, 0.9fr);
+      gap: 20px;
+      align-items: start;
+    }
+
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      box-shadow: var(--shadow);
+      overflow: hidden;
+    }
+
+    .panel-head {
+      padding: 18px 20px;
+      border-bottom: 1px solid var(--line);
+      display: flex;
+      justify-content: space-between;
+      gap: 16px;
+      align-items: center;
+    }
+
+    .panel-body {
+      padding: 20px;
+    }
+
+    .step-list {
+      display: grid;
+      gap: 10px;
+    }
+
+    .step {
+      border: 1px solid var(--line);
+      background: #fff;
+      border-radius: 8px;
+      padding: 14px;
+      cursor: pointer;
+      transition: 180ms ease;
+      display: grid;
+      grid-template-columns: 34px 1fr auto;
+      gap: 12px;
+      align-items: center;
+    }
+
+    .step:hover {
+      transform: translateY(-1px);
+      border-color: rgba(15,124,102,0.35);
+    }
+
+    .step.active {
+      border-color: rgba(15,124,102,0.48);
+      background: rgba(15,124,102,0.07);
+    }
+
+    .num {
+      width: 30px;
+      height: 30px;
+      border-radius: 999px;
+      display: grid;
+      place-items: center;
+      color: #fff;
+      background: var(--accent);
+      font-weight: 800;
+      font-size: 13px;
+    }
+
+    .step-title {
+      font-weight: 780;
+      margin-bottom: 3px;
+    }
+
+    .step-subtitle {
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .actor {
+      color: var(--muted);
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      padding: 5px 8px;
+      font-size: 12px;
+      white-space: nowrap;
+    }
+
+    .detail-grid {
+      display: grid;
+      gap: 14px;
+    }
+
+    .detail-box {
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 14px;
+      background: #fff;
+    }
+
+    .detail-box strong {
+      display: block;
+      margin-bottom: 6px;
+      font-size: 13px;
+    }
+
+    .detail-box p {
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    .flow {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+      margin-top: 14px;
+    }
+
+    .flow-node {
+      min-height: 94px;
+      border: 1px solid var(--line);
+      background: var(--panel-soft);
+      border-radius: 8px;
+      padding: 12px;
+      display: grid;
+      align-content: start;
+      gap: 6px;
+    }
+
+    .flow-node span {
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .flow-node b {
+      font-size: 14px;
+    }
+
+    .simulator {
+      display: grid;
+      gap: 16px;
+    }
+
+    .qr-row {
+      display: grid;
+      grid-template-columns: 126px 1fr;
+      gap: 16px;
+      align-items: center;
+    }
+
+    .qr {
+      width: 126px;
+      height: 126px;
+      border-radius: 8px;
+      border: 8px solid #fff;
+      box-shadow: inset 0 0 0 1px var(--line), 0 12px 28px rgba(0,0,0,0.08);
+      background:
+        linear-gradient(90deg, #111 8px, transparent 8px) 0 0 / 24px 24px,
+        linear-gradient(#111 8px, transparent 8px) 0 0 / 24px 24px,
+        #fff;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .qr::before,
+    .qr::after {
+      content: "";
+      position: absolute;
+      background: #fff;
+    }
+
+    .qr::before {
+      width: 44px;
+      height: 44px;
+      left: 40px;
+      top: 40px;
+      border: 10px solid #111;
+    }
+
+    .qr::after {
+      width: 18px;
+      height: 18px;
+      right: 16px;
+      bottom: 18px;
+      background: var(--accent);
+    }
+
+    .fields {
+      display: grid;
+      gap: 10px;
+    }
+
+    .field {
+      display: grid;
+      gap: 5px;
+    }
+
+    label {
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    input {
+      width: 100%;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 10px 11px;
+      color: var(--text);
+      background: #fff;
+    }
+
+    .primary {
+      border: 0;
+      border-radius: 8px;
+      padding: 11px 14px;
+      background: var(--accent);
+      color: #fff;
+      cursor: pointer;
+      font-weight: 780;
+      transition: 160ms ease;
+    }
+
+    .primary:hover {
+      background: var(--accent-strong);
+    }
+
+    .secondary {
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 10px 12px;
+      background: #fff;
+      color: var(--text);
+      cursor: pointer;
+      transition: 160ms ease;
+    }
+
+    .secondary:hover {
+      background: var(--panel-soft);
+    }
+
+    .result {
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 14px;
+      background: #f8fafb;
+      color: var(--muted);
+      font-size: 13px;
+      min-height: 114px;
+      white-space: pre-line;
+    }
+
+    .matrix {
+      display: grid;
+      grid-template-columns: 1.1fr repeat(4, 0.8fr);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      overflow: hidden;
+      margin-top: 20px;
+      background: #fff;
+    }
+
+    .matrix div {
+      padding: 11px 12px;
+      border-right: 1px solid var(--line);
+      border-bottom: 1px solid var(--line);
+      font-size: 13px;
+      min-height: 44px;
+    }
+
+    .matrix div:nth-child(5n) {
+      border-right: 0;
+    }
+
+    .matrix .head {
+      background: var(--panel-soft);
+      font-weight: 800;
+      color: var(--text);
+    }
+
+    .yes {
+      color: var(--accent-strong);
+      font-weight: 800;
+    }
+
+    .no {
+      color: var(--muted);
+    }
+
+    .warn {
+      color: var(--amber);
+      font-weight: 800;
+    }
+
+    .note {
+      margin-top: 20px;
+      border-left: 4px solid var(--accent);
+      background: rgba(15,124,102,0.08);
+      padding: 14px 16px;
+      border-radius: 0 8px 8px 0;
+      color: var(--accent-strong);
+      font-size: 14px;
+    }
+
+    @media (max-width: 980px) {
+      .shell {
+        grid-template-columns: 1fr;
+      }
+
+      aside {
+        position: static;
+        height: auto;
+      }
+
+      .grid,
+      .flow,
+      .qr-row {
+        grid-template-columns: 1fr;
+      }
+
+      .topbar {
+        flex-direction: column;
+      }
+
+      main {
+        padding: 18px;
+      }
+
+      .matrix {
+        overflow-x: auto;
+        display: block;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <aside>
+      <p class="eyebrow">Mini Program SaaS</p>
+      <h1>第三方平台授权到发布的一页流程</h1>
+      <p class="intro">这个 Demo 只解释关系：谁授权、谁编辑、谁维护代码、谁发布，以及二维码在整个链路里到底做了哪一步。</p>
+
+      <div class="legend">
+        <div class="legend-item"><span class="dot"></span><span>服务商系统：你的后台和第三方平台</span></div>
+        <div class="legend-item"><span class="dot blue"></span><span>商户侧：小程序管理员和运营人员</span></div>
+        <div class="legend-item"><span class="dot amber"></span><span>开发侧：维护模板代码的人</span></div>
+        <div class="legend-item"><span class="dot red"></span><span>微信侧：开放平台和公众平台</span></div>
+      </div>
+
+      <nav class="nav" id="nav"></nav>
+    </aside>
+
+    <main>
+      <div class="topbar">
+        <div>
+          <p class="eyebrow">Complete Flow</p>
+          <h1>二维码只是入口，真正绑定发生在回调落库</h1>
+          <p class="intro">授权完成后，你要把微信返回的授权小程序 AppID 绑定到当前后台用户，再用第三方平台模板库的 template_id 给它上传代码。</p>
+        </div>
+        <div class="status">
+          <div class="status-label">当前模拟状态</div>
+          <div class="status-value" id="statusValue">等待生成授权二维码</div>
+        </div>
+      </div>
+
+      <div class="grid">
+        <section class="panel">
+          <div class="panel-head">
+            <h2>流程步骤</h2>
+            <span class="actor">点击任一步查看细节</span>
+          </div>
+          <div class="panel-body">
+            <div class="step-list" id="stepList"></div>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="panel-head">
+            <h2 id="detailTitle">步骤详情</h2>
+            <span class="actor" id="detailActor">服务商系统</span>
+          </div>
+          <div class="panel-body">
+            <div class="detail-grid">
+              <div class="detail-box">
+                <strong>这个人是谁</strong>
+                <p id="detailWho"></p>
+              </div>
+              <div class="detail-box">
+                <strong>系统要保存什么</strong>
+                <p id="detailSave"></p>
+              </div>
+              <div class="detail-box">
+                <strong>下一步依赖什么</strong>
+                <p id="detailNext"></p>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <section class="panel" style="margin-top:20px;">
+        <div class="panel-head">
+          <h2>一页交互模拟</h2>
+          <button class="secondary" id="resetBtn">重置模拟</button>
+        </div>
+        <div class="panel-body">
+          <div class="simulator">
+            <div class="qr-row">
+              <div class="qr" aria-label="模拟二维码"></div>
+              <div class="fields">
+                <div class="field">
+                  <label>后台登录用户，也就是后续内容归属者</label>
+                  <input id="ownerInput" value="user_10086 / 小圆子形象美学" />
+                </div>
+                <div class="field">
+                  <label>第三方平台模板库中的代码模板</label>
+                  <input id="templateInput" value="template_id: 42 / v1.3.0" />
+                </div>
+                <button class="primary" id="runBtn">模拟：生成二维码 → 扫码授权 → 上传体验版</button>
+              </div>
+            </div>
+            <div class="result" id="resultBox">点击按钮后，这里会展示系统内部真正发生的绑定关系。</div>
+          </div>
+
+          <div class="flow">
+            <div class="flow-node"><span>1. 授权入口</span><b>后台用户生成二维码</b><p>系统记住 owner_user_id</p></div>
+            <div class="flow-node"><span>2. 微信授权</span><b>小程序管理员扫码</b><p>微信确认这个小程序允许代管理</p></div>
+            <div class="flow-node"><span>3. 业务绑定</span><b>回调保存 authorizer_appid</b><p>小程序归属到后台用户</p></div>
+            <div class="flow-node"><span>4. 上传代码</span><b>template_id + ext_json</b><p>同一套模板生成不同商户版本</p></div>
+          </div>
+
+          <div class="matrix" aria-label="角色权限矩阵">
+            <div class="head">动作</div>
+            <div class="head">服务商管理员</div>
+            <div class="head">开发者</div>
+            <div class="head">商户小程序管理员</div>
+            <div class="head">商户运营/编辑</div>
+
+            <div>配置第三方平台 appid、secret、事件 URL</div>
+            <div class="yes">可以</div><div class="no">通常不需要</div><div class="no">不可以</div><div class="no">不可以</div>
+
+            <div>维护小程序模板代码并生成 template_id</div>
+            <div class="warn">可管理</div><div class="yes">主要负责</div><div class="no">不可以</div><div class="no">不可以</div>
+
+            <div>扫码授权某个小程序</div>
+            <div class="no">不能代替商户</div><div class="no">不可以</div><div class="yes">主要负责</div><div class="no">一般不可以</div>
+
+            <div>编辑课程、首页、案例、活动内容</div>
+            <div class="warn">可代运营</div><div class="no">不负责</div><div class="warn">可选</div><div class="yes">主要负责</div>
+
+            <div>上传体验版、提交审核、发布</div>
+            <div class="yes">可以</div><div class="warn">可协助</div><div class="warn">可被要求确认</div><div class="warn">看你的后台权限</div>
+          </div>
+
+          <p class="note">关键判断：微信只认“小程序管理员是否授权给第三方平台”；你的后台系统负责决定“这个授权小程序属于哪个后台用户、用哪个模板、谁能编辑内容、谁能点发布”。</p>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    const steps = [
+      {
+        title: "服务商完成第三方平台配置",
+        actor: "服务商管理员",
+        subtitle: "配置 component_appid、事件 URL、回调域名和权限集",
+        who: "这是你这边的最高权限管理员，负责微信开放平台第三方平台账号。不是商户，不是普通内容编辑者。",
+        save: "系统保存第三方平台配置和最近一次 component_verify_ticket，用它换 component_access_token。",
+        next: "没有这一步，就无法生成真正可用的授权二维码。"
+      },
+      {
+        title: "开发者维护模板小程序代码",
+        actor: "开发者",
+        subtitle: "把通用小程序代码上传为第三方平台模板，得到 template_id",
+        who: "这是维护小程序源码的人。代码不是每个商户一份，而是一套模板加不同 ext_json 配置。",
+        save: "系统记录 template_id、版本号、描述、是否当前默认模板。",
+        next: "后续给商户上传代码时，必须选择一个 template_id。"
+      },
+      {
+        title: "后台用户生成授权二维码",
+        actor: "商户运营/服务商代运营",
+        subtitle: "当前登录用户点击按钮，系统创建一次性 auth_session",
+        who: "这是你后台里的用户，也就是内容数据的归属者。可以是商户员工，也可以是服务商帮商户代运营的账号。",
+        save: "系统保存 auth_session_id -> owner_user_id，并生成微信授权链接。",
+        next: "二维码需要让商户小程序管理员扫码，不是随便一个编辑扫码。"
+      },
+      {
+        title: "商户小程序管理员扫码授权",
+        actor: "商户小程序管理员",
+        subtitle: "微信确认他有资格把某个小程序授权给你的第三方平台",
+        who: "这是微信公众平台里该小程序的管理员。只有他能决定授权，不由你的后台用户单方面决定。",
+        save: "微信回调 auth_code；你的系统用 auth_code 换 authorizer_appid 和 authorizer_refresh_token。",
+        next: "回调成功后，小程序和后台用户才真正绑定。"
+      },
+      {
+        title: "后台用户编辑内容",
+        actor: "商户运营/编辑",
+        subtitle: "课程、首页、活动、案例继续保存到现有业务表",
+        who: "这是日常运营人员。他编辑的是内容，不一定有微信小程序管理员身份。",
+        save: "内容继续按 user_id 或 owner_user_id 隔离，授权表只负责告诉系统这些内容属于哪个 authorizer_appid。",
+        next: "上传代码时，ext_json 会告诉小程序运行时该读取哪一个用户的数据。"
+      },
+      {
+        title: "发布操作者上传体验版或提审",
+        actor: "服务商管理员/有权限的后台用户",
+        subtitle: "系统用 template_id + ext_json 调微信接口上传代码",
+        who: "这是你后台里被授予发布权限的人。可以是服务商管理员，也可以开放给商户负责人。",
+        save: "系统记录 operator_user_id、template_id、authorizer_appid、版本号、操作结果。",
+        next: "体验版确认后再提审和发布。不要把编辑内容和发布代码混成一个权限。"
+      }
+    ];
+
+    const nav = document.getElementById("nav");
+    const stepList = document.getElementById("stepList");
+    const detailTitle = document.getElementById("detailTitle");
+    const detailActor = document.getElementById("detailActor");
+    const detailWho = document.getElementById("detailWho");
+    const detailSave = document.getElementById("detailSave");
+    const detailNext = document.getElementById("detailNext");
+    const statusValue = document.getElementById("statusValue");
+    const resultBox = document.getElementById("resultBox");
+    const ownerInput = document.getElementById("ownerInput");
+    const templateInput = document.getElementById("templateInput");
+
+    let active = 0;
+
+    function render() {
+      nav.innerHTML = "";
+      stepList.innerHTML = "";
+      steps.forEach((step, index) => {
+        const navBtn = document.createElement("button");
+        navBtn.textContent = `${index + 1}. ${step.title}`;
+        navBtn.className = index === active ? "active" : "";
+        navBtn.onclick = () => setActive(index);
+        nav.appendChild(navBtn);
+
+        const item = document.createElement("div");
+        item.className = `step${index === active ? " active" : ""}`;
+        item.onclick = () => setActive(index);
+        item.innerHTML = `
+          <div class="num">${index + 1}</div>
+          <div>
+            <div class="step-title">${step.title}</div>
+            <div class="step-subtitle">${step.subtitle}</div>
+          </div>
+          <div class="actor">${step.actor}</div>
+        `;
+        stepList.appendChild(item);
+      });
+      const step = steps[active];
+      detailTitle.textContent = step.title;
+      detailActor.textContent = step.actor;
+      detailWho.textContent = step.who;
+      detailSave.textContent = step.save;
+      detailNext.textContent = step.next;
+      statusValue.textContent = step.subtitle;
+    }
+
+    function setActive(index) {
+      active = index;
+      render();
+    }
+
+    document.getElementById("runBtn").onclick = () => {
+      const owner = ownerInput.value.trim() || "当前后台用户";
+      const template = templateInput.value.trim() || "template_id: 未选择";
+      resultBox.textContent =
+        `1. 生成二维码：系统创建 auth_session，绑定到 ${owner}\n` +
+        `2. 管理员扫码：微信返回授权小程序 authorizer_appid = wx_demo_merchant_app\n` +
+        `3. 回调落库：wechat_authorizers(owner_user_id=${owner}, authorizer_appid=wx_demo_merchant_app)\n` +
+        `4. 上传体验版：使用 ${template}\n` +
+        `5. ext_json：{ ownerUserId: "${owner}", apiBaseUrl: "https://你的后台域名" }\n\n` +
+        `结果：同一套模板代码运行在商户小程序里，但读取的是 ${owner} 的课程、首页、活动和案例数据。`;
+      statusValue.textContent = "模拟完成：授权小程序已绑定到后台用户，并使用模板上传体验版";
+      setActive(5);
+    };
+
+    document.getElementById("resetBtn").onclick = () => {
+      resultBox.textContent = "点击按钮后，这里会展示系统内部真正发生的绑定关系。";
+      statusValue.textContent = "等待生成授权二维码";
+      setActive(0);
+    };
+
+    render();
+  </script>
+</body>
+</html>

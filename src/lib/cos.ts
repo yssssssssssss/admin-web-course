@@ -21,7 +21,7 @@ const requiredEnv = () => {
 
   if (!TENCENT_SECRET_ID || !TENCENT_SECRET_KEY || !bucket || !region) {
     throw new Error(
-      "COS 环境变量未配置完整，需要 TENCENT_SECRET_ID/TENCENT_SECRET_KEY 和 TENCENT_COS_BUCKET(TENCENT_COS_REGION) 或 COS_BUCKET(COS_REGION)",
+      "COS 环境变量未配置完整，需要 TENCENT_SECRET_ID/TENCENT_SECRET_KEY/(TENCENT_COS_BUCKET 或 COS_BUCKET)/(TENCENT_COS_REGION 或 COS_REGION)",
     );
   }
   return { TENCENT_SECRET_ID, TENCENT_SECRET_KEY, bucket, region };

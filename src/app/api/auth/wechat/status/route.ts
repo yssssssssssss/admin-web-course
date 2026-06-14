@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { checkLoginStatus } from '@/lib/wechat';
 import { generateJwt } from '@/lib/jwt';
 import { SessionUser, encodeSession, SESSION_COOKIE_NAME } from '@/lib/session';
-import { getMiniAppConfig } from '@/lib/miniapp-config';
+import { getMiniAppConfig, hasScanLoginApiUrlConflict } from '@/lib/miniapp-config';
 
 export async function GET(request: NextRequest) {
     const scene = request.nextUrl.searchParams.get('scene');
@@ -25,8 +25,17 @@ export async function GET(request: NextRequest) {
     }
 
     try {
+        const allowLegacyFallback = !hasScanLoginApiUrlConflict(appId);
+
         // 查询登录状态
-        const result = await checkLoginStatus(scene, config.apiUrl, { miniAppId: appId, wechatAppId: config.appId });
+        const result = await checkLoginStatus(scene, config.scanLoginApiUrl, {
+            meta: { miniAppId: appId, wechatAppId: config.appId },
+            allowLegacyFallback
+        });
+        console.log(`[StatusDebug] appId: ${appId}, scene: ${scene}, status: ${result.status}, hasUser: ${!!result.user}`);
+        if (result.user) {
+            console.log(`[StatusDebug] user:`, JSON.stringify(result.user));
+        }
 
         // 如果用户已确认登录
         if ((result.status === 'confirmed' || result.status === 'success') && result.user) {

@@ -373,6 +373,29 @@ export async function GET(request: Request) {
 
 ## 部署
 
+### 一键发布
+
+当前项目已内置一键发布脚本，默认发布到：
+
+- 服务器：`43.136.100.201`
+- 目录：`/var/www/admin-web`
+- PM2 进程：`admin-web`
+- 健康检查：`/login`
+
+执行方式：
+
+```bash
+npm run deploy:prod
+```
+
+或：
+
+```bash
+./deploy.sh
+```
+
+脚本流程为：本地构建 → 打包 standalone 产物 → 上传服务器 → 远端创建备份目录 → 切换到新版本 → 使用 root PM2 重启 `admin-web` → 健康检查失败自动回滚。
+
 ### 本地构建验证
 
 ```bash

@@ -13,10 +13,13 @@ const getCosClient = () => {
 }
 
 export async function POST(request: Request) {
-  const bucket = process.env.COS_BUCKET || ''
-  const region = process.env.COS_REGION || ''
+  // 获取配置（兼容 TENCENT_COS_ 和 COS_ 前缀）
+  const bucket = process.env.TENCENT_COS_BUCKET || process.env.COS_BUCKET || ''
+  const region = process.env.TENCENT_COS_REGION || process.env.COS_REGION || ''
+
   if (!bucket || !region) {
-    return NextResponse.json({ error: '缺少 COS_BUCKET 或 COS_REGION' }, { status: 400 })
+    console.error('缺少 COS 存储桶或地域配置')
+    return NextResponse.json({ error: '缺少 COS 环境变量配置' }, { status: 400 })
   }
 
   const form = await request.formData().catch(() => null)

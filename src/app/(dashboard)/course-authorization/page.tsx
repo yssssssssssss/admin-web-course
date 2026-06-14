@@ -89,7 +89,7 @@ export default function CourseAuthorizationPage() {
   // 从API获取课程数据的函数
   const fetchCourses = async (userId: string) => {
     try {
-      const response = await fetch(`/api/courses?_=${Date.now()}`);
+      const response = await fetch('/api/courses', { cache: 'no-store' });
       if (response.ok) {
         const data = await response.json();
         // 过滤出当前用户的课程
@@ -139,7 +139,7 @@ export default function CourseAuthorizationPage() {
   const fetchUsers = async (courseId: string) => {
     try {
       console.log('获取课程用户列表 - 课程ID:', courseId);
-      const response = await fetch(`/api/courses/${courseId}/users?_=${Date.now()}`);
+      const response = await fetch(`/api/courses/${courseId}/users`, { cache: 'no-store' });
       if (response.ok) {
         const data = await response.json();
         console.log('获取课程用户列表成功:', data.length, '条用户');
@@ -187,7 +187,7 @@ export default function CourseAuthorizationPage() {
   const fetchAuthorizationRecords = async (courseId: string, userId: string) => {
     try {
       console.log('获取授权记录 - 课程ID:', courseId, '用户ID:', userId);
-      const response = await fetch(`/api/courses/${courseId}/users/${userId}/authorizations?_=${Date.now()}`);
+      const response = await fetch(`/api/courses/${courseId}/users/${userId}/authorizations`, { cache: 'no-store' });
       if (response.ok) {
         const data = await response.json();
         console.log('获取授权记录成功:', data.length, '条记录');
@@ -235,7 +235,7 @@ export default function CourseAuthorizationPage() {
   useEffect(() => {
     const checkAuth = async () => {
       try {
-        const response = await fetch('/api/auth/me?_=' + Date.now());
+        const response = await fetch('/api/auth/me', { cache: 'no-store' });
         if (response.ok) {
           const userData = await response.json();
           if (userData && userData.userId) {
@@ -298,7 +298,7 @@ export default function CourseAuthorizationPage() {
   useEffect(() => {
     const handleFocus = async () => {
       try {
-        const response = await fetch('/api/auth/me?_=' + Date.now());
+        const response = await fetch('/api/auth/me', { cache: 'no-store' });
         if (response.ok) {
           const userData = await response.json();
           if (userData && userData.userId) {

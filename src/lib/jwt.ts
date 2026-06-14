@@ -3,8 +3,12 @@ import type { SessionUser } from './session';
 import type { SignOptions } from 'jsonwebtoken';
 
 // JWT配置
-const JWT_SECRET = process.env.JWT_SECRET || 'your-secret-key'; // 从环境变量获取密钥，默认值仅用于开发
+const JWT_SECRET = process.env.JWT_SECRET;
 const JWT_EXPIRES_IN = (process.env.JWT_EXPIRES_IN || '12h') as SignOptions['expiresIn']; // JWT过期时间
+
+if (!JWT_SECRET) {
+  throw new Error('Missing required env var: JWT_SECRET');
+}
 
 export const JWT_COOKIE_NAME = 'admin_jwt';
 

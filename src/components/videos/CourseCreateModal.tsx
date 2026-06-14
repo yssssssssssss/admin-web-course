@@ -1,7 +1,5 @@
 "use client";
 import { useState, useRef, useEffect } from 'react';
-import { getSupabasePublicClient } from '@/lib/supabase';
-import { isVodSupportedInBrowser } from '@/lib/tencent';
 import Image from 'next/image';
 
 // 定义课程创建表单数据接口
@@ -21,9 +19,11 @@ export interface CourseCreateModalProps {
   isEditMode?: boolean;
   courseData?: {
     id: string;
+    course_id?: string; // 兼容不同API返回的ID字段名
     title: string;
     description: string;
     cover_image_url?: string;
+    cover_image?: string; // 兼容不同API返回的封面字段名
   };
 }
 
@@ -36,40 +36,46 @@ export const CourseCreateModal: React.FC<CourseCreateModalProps> = ({
   isEditMode = false,
   courseData,
 }) => {
+  const canUploadInBrowser =
+    typeof window !== 'undefined' &&
+    typeof FormData !== 'undefined' &&
+    typeof XMLHttpRequest !== 'undefined';
+
   // 表单状态
   const [formData, setFormData] = useState<CourseFormData>({
     title: courseData?.title || '',
     description: courseData?.description || '',
   });
-  
+
   // 当isOpen、isEditMode或courseData变化时，更新表单数据
   useEffect(() => {
     if (isEditMode && courseData) {
       setFormData({
         title: courseData.title,
         description: courseData.description,
-        cover_image: courseData.cover_image_url // 更新封面图片URL到formData
+        cover_image: courseData.cover_image_url || (courseData as any).cover_image // 更新封面图片URL到formData
       });
       // 确保在编辑模式下设置正确的封面预览，无论isOpen如何变化
-      if (courseData.cover_image_url) {
-        setCoverPreview(courseData.cover_image_url);
+      const currentCover = courseData.cover_image_url || (courseData as any).cover_image;
+      if (currentCover) {
+        setCoverPreview(currentCover);
       } else {
         setCoverPreview(null);
       }
     }
   }, [isEditMode, courseData]);
-  
+
   // 上传相关状态
   const [coverFile, setCoverFile] = useState<File | null>(null);
   const [coverPreview, setCoverPreview] = useState<string | null>(null);
   const [coverUploading, setCoverUploading] = useState(false);
   const [coverUploadProgress, setCoverUploadProgress] = useState(0);
-  
+
   // UI状态
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [message, setMessage] = useState<string>('');
-  
+
   // 引用
   const coverFileInputRef = useRef<HTMLInputElement>(null);
   const modalRef = useRef<HTMLDivElement>(null);
@@ -141,10 +147,10 @@ export const CourseCreateModal: React.FC<CourseCreateModalProps> = ({
     // 非常重要：阻止所有默认行为和事件冒泡
     e.preventDefault();
     e.stopPropagation();
-    
+
     const file = e.target.files?.[0];
     if (!file) return;
-    
+
     // 完全移除浏览器对图片的默认处理方式
     e.target.blur(); // 移除焦点，防止某些浏览器行为
     (document.activeElement as HTMLElement)?.blur(); // 确保文档中没有活动元素
@@ -183,7 +189,7 @@ export const CourseCreateModal: React.FC<CourseCreateModalProps> = ({
     }
 
     // 检查浏览器支持
-    if (!isVodSupportedInBrowser()) {
+    if (!canUploadInBrowser) {
       setMessage('当前环境不支持文件上传');
       return;
     }
@@ -196,18 +202,18 @@ export const CourseCreateModal: React.FC<CourseCreateModalProps> = ({
       // 使用FormData上传文件到服务器API
       const formData = new FormData();
       formData.append('cover', file);
-      
+
       // 使用XMLHttpRequest以支持进度监控
       const coverUrl = await new Promise((resolve, reject) => {
         const xhr = new XMLHttpRequest();
-        
+
         xhr.upload.addEventListener('progress', (event) => {
           if (event.lengthComputable) {
             const progress = (event.loaded / event.total) * 100;
             setCoverUploadProgress(Math.round(progress));
           }
         });
-        
+
         xhr.addEventListener('load', () => {
           if (xhr.status >= 200 && xhr.status < 300) {
             try {
@@ -224,11 +230,11 @@ export const CourseCreateModal: React.FC<CourseCreateModalProps> = ({
             reject(new Error(`服务器错误: ${xhr.status}`));
           }
         });
-        
+
         xhr.addEventListener('error', () => {
           reject(new Error('网络错误，请重试'));
         });
-        
+
         xhr.open('POST', '/api/upload-cover');
         xhr.send(formData);
       });
@@ -280,12 +286,12 @@ export const CourseCreateModal: React.FC<CourseCreateModalProps> = ({
   // 创建或更新课程
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    
+
     // 验证表单
     if (!validateForm()) {
       return;
     }
-    
+
     // 验证用户ID是否有效
     if (!userId || userId === 'temp-user-id' || userId === 'user_example_id') {
       setMessage('用户未登录或用户ID无效，无法' + (isEditMode ? '更新' : '创建') + '课程');
@@ -298,7 +304,10 @@ export const CourseCreateModal: React.FC<CourseCreateModalProps> = ({
     try {
       let data;
       if (isEditMode && courseData) {
-        const res = await fetch(`/api/videos/${courseData.id}`, {
+        const editId = courseData.id || (courseData as any).course_id;
+        if (!editId) throw new Error('找不到课程 ID，无法更新');
+
+        const res = await fetch(`/api/videos/${editId}`, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -333,9 +342,9 @@ export const CourseCreateModal: React.FC<CourseCreateModalProps> = ({
 
       // 调用成功回调
       if (onSuccess) {
-        onSuccess(data.id);
+        onSuccess(data.course_id || data.id);
       }
-      
+
       // 延迟关闭，让用户看到成功消息
       setTimeout(() => {
         onClose();
@@ -354,14 +363,14 @@ export const CourseCreateModal: React.FC<CourseCreateModalProps> = ({
 
   return (
     <div
-        className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 animate-fadeIn modal-overlay"
-        // 移除onClick={onClose}以避免点击任何地方都关闭弹窗
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50 animate-fadeIn modal-overlay"
+    // 移除onClick={onClose}以避免点击任何地方都关闭弹窗
+    >
+      <div
+        ref={modalRef}
+        className="relative w-full max-w-2xl max-h-[90vh] overflow-y-auto bg-slate-800 text-white rounded-xl shadow-2xl animate-slideIn modal-content"
+        onClick={(e) => e.stopPropagation()}
       >
-        <div 
-          ref={modalRef}
-          className="relative w-full max-w-2xl max-h-[90vh] overflow-y-auto bg-slate-800 text-white rounded-xl shadow-2xl animate-slideIn modal-content"
-          onClick={(e) => e.stopPropagation()}
-        >
         {/* 弹窗头部 */}
         <div className="flex items-center justify-between px-6 py-4 border-b border-slate-700">
           <h2 className="text-xl font-bold text-white">{isEditMode ? '编辑专栏信息' : '新建专栏信息'}</h2>
@@ -461,8 +470,8 @@ export const CourseCreateModal: React.FC<CourseCreateModalProps> = ({
                   {coverUploading && (
                     <div className="mt-2 space-y-1">
                       <div className="w-full h-2 bg-blue-900/30 rounded-full overflow-hidden">
-                        <div 
-                          className="h-full bg-blue-500 transition-all duration-300" 
+                        <div
+                          className="h-full bg-blue-500 transition-all duration-300"
                           style={{ width: `${coverUploadProgress}%` }}
                         />
                       </div>
@@ -470,7 +479,7 @@ export const CourseCreateModal: React.FC<CourseCreateModalProps> = ({
                     </div>
                   )}
                 </div>
-                
+
                 {/* 封面预览 */}
                 <div className="md:col-span-1">
                   {coverPreview ? (
@@ -480,6 +489,7 @@ export const CourseCreateModal: React.FC<CourseCreateModalProps> = ({
                         alt="课程封面预览"
                         fill
                         className="object-cover"
+                        unoptimized={coverPreview.startsWith('http')}
                       />
                       <button
                         type="button"

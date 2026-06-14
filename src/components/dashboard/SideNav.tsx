@@ -8,6 +8,7 @@ import {
   Users, 
   FileText, 
   Shield, 
+  Share2,
   Settings, 
   ChevronRight 
 } from "lucide-react";
@@ -25,6 +26,7 @@ const primaryNav: NavItem[] = [
   { label: "用户授权", href: "/course-authorization", description: "课程授权管理", icon: Shield },
   { label: "圈子活动", href: "/community", description: "活动配置与预览", icon: Users },
   { label: "案例", href: "/cases", description: "案例列表与操作", icon: FileText },
+  { label: "分享设置", href: "/share-settings", description: "空间名称配置", icon: Share2 },
 ];
 
 const footerNav: NavItem[] = [
@@ -65,8 +67,20 @@ function NavLink({ item, isActive }: { item: NavItem; isActive: boolean }) {
   );
 }
 
-export function DashboardSideNav({ userName }: { userName?: string }) {
+export function DashboardSideNav({
+  userName,
+  canAccessUserBonus = false,
+}: {
+  userName?: string;
+  canAccessUserBonus?: boolean;
+}) {
   const pathname = usePathname();
+  const visiblePrimaryNav = canAccessUserBonus
+    ? [
+        ...primaryNav,
+        { label: "用户加分", href: "/user-bonus", description: "检索并调整用户积分", icon: Users },
+      ]
+    : primaryNav;
 
   const isActive = (href: string) =>
     pathname === href || pathname.startsWith(`${href}/`);
@@ -89,7 +103,7 @@ export function DashboardSideNav({ userName }: { userName?: string }) {
       </div>
 
       <div className="mt-4 flex flex-col gap-2 flex-1">
-        {primaryNav.map((item) => (
+        {visiblePrimaryNav.map((item) => (
           <NavLink 
             key={item.href} 
             item={item} 

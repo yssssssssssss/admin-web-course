@@ -1,13 +1,6 @@
 import type { Metadata } from "next";
-import { Space_Grotesk } from "next/font/google";
 import "./globals.css";
 import "@/styles/select.css";
-
-const grotesk = Space_Grotesk({
-  subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
-  display: "swap",
-});
 
 export const metadata: Metadata = {
   title: "KEWAY∞",
@@ -25,7 +18,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="zh-CN">
-      <body className={`min-h-screen bg-surface antialiased ${grotesk.className}`}>
+      <body className="min-h-screen bg-surface antialiased font-sans">
         <div className="app-shell">
           <div className="app-shell__glow" />
           <div className="app-shell__grid" />

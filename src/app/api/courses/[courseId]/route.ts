@@ -17,31 +17,54 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ co
   }
 
   const rawBody = (await request.json().catch(() => ({}))) as any
+
+  // 构建更新字段对象
+  const updateFields: Record<string, any> = {}
+
+  // 处理 onshow 字段
   const rawOnshow = rawBody?.onshow
-  const onshow = typeof rawOnshow === 'boolean'
-    ? rawOnshow
-    : typeof rawOnshow === 'string'
-      ? ['true', 'TRUE', '1', 'on', 'yes'].includes(rawOnshow)
-      : !!rawOnshow
-  if (typeof rawOnshow === 'undefined') {
-    return NextResponse.json({ error: '缺少或非法的 onshow 值' }, { status: 400 })
+  if (typeof rawOnshow !== 'undefined') {
+    const onshow = typeof rawOnshow === 'boolean'
+      ? rawOnshow
+      : typeof rawOnshow === 'string'
+        ? ['true', 'TRUE', '1', 'on', 'yes'].includes(rawOnshow)
+        : !!rawOnshow
+    updateFields.onshow = onshow
+  }
+
+  // 处理 is_free 字段
+  const rawIsFree = rawBody?.is_free
+  if (typeof rawIsFree !== 'undefined') {
+    const isFree = typeof rawIsFree === 'boolean'
+      ? rawIsFree
+      : typeof rawIsFree === 'string'
+        ? ['true', 'TRUE', '1', 'on', 'yes'].includes(rawIsFree)
+        : !!rawIsFree
+    updateFields.is_free = isFree
+  }
+
+  // 至少需要一个更新字段
+  if (Object.keys(updateFields).length === 0) {
+    return NextResponse.json({ error: '缺少更新字段（onshow 或 is_free）' }, { status: 400 })
   }
 
   const supabase = getSupabaseServiceClient()
 
-  // 首选更新 onshow 字段
+  // 首选通过 id 更新
   let { data, error } = await supabase
     .from('courses')
-    .update({ onshow })
+    .update(updateFields)
     .eq('id', courseId)
     .select('*')
     .maybeSingle()
 
-  // 如果 onshow 字段不存在，回退为 is_show 字段
-  if (error || !data) {
+  // 如果 onshow 字段不存在且正在更新 onshow，回退为 is_show 字段
+  if ((error || !data) && updateFields.onshow !== undefined) {
+    const fallbackFields: Record<string, any> = { is_show: updateFields.onshow }
+    if (updateFields.is_free !== undefined) fallbackFields.is_free = updateFields.is_free
     const r2 = await supabase
       .from('courses')
-      .update({ is_show: onshow })
+      .update(fallbackFields)
       .eq('id', courseId)
       .select('*')
       .maybeSingle()
@@ -57,7 +80,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ co
       .select('id, course_id')
       .eq('course_id', courseId)
       .maybeSingle();
-    
+
     // 2. 如果存在记录且 id 为空，将 course_id 的值赋值给 id
     if (checkResult.data && !checkResult.data.id) {
       await supabase
@@ -65,11 +88,11 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ co
         .update({ id: checkResult.data.course_id })
         .eq('course_id', courseId);
     }
-    
-    // 3. 然后再次尝试更新上架状态
+
+    // 3. 然后再次尝试更新
     const r3 = await supabase
       .from('courses')
-      .update({ onshow })
+      .update(updateFields)
       .eq('course_id', courseId)
       .select('*')
       .maybeSingle();
@@ -78,7 +101,12 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ co
   }
 
   if (error) {
-    return NextResponse.json({ error: '更新课程上架状态失败' }, { status: 500 })
+    console.error('更新课程状态失败详情:', error)
+    return NextResponse.json({
+      error: '更新课程状态失败',
+      details: error.message,
+      code: error.code
+    }, { status: 500 })
   }
 
   return NextResponse.json({ course: data })

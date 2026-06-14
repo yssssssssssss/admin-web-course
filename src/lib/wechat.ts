@@ -28,19 +28,17 @@ export function isWeChatConfigured(config: MiniAppConfig): boolean {
   return !!(config.appId && config.secret && config.apiUrl);
 }
 
-// 生成小程序码
-export async function generateMiniProgramQRCode(
+// 生成小程序码（带详细错误信息）
+export async function generateMiniProgramQRCodeVerbose(
   scene: string,
   config: MiniAppConfig
-): Promise<Buffer | null> {
+): Promise<{ success: boolean; buffer?: Buffer; error?: string }> {
   if (!isWeChatConfigured(config)) {
-    console.error('微信小程序配置不完整:', config);
-    return null;
+    return { success: false, error: '微信小程序配置不完整' };
   }
 
   try {
-    const envVersion =
-      process.env.WECHAT_MINIAPP_ENV_VERSION || 'release';
+    const envVersion = process.env.WECHAT_MINIAPP_ENV_VERSION || 'release';
     const page = process.env.WECHAT_SCAN_LOGIN_PAGE || 'pages/scan-login/scan-login';
     const checkPath = process.env.WECHAT_SCAN_LOGIN_CHECK_PATH === 'true';
 
@@ -50,21 +48,19 @@ export async function generateMiniProgramQRCode(
     const tokenData = await tokenRes.json();
 
     if (tokenData.errcode) {
-      console.error('获取 access_token 失败:', tokenData.errmsg);
-      return null;
+      console.error(`[WeChat] 获取 access_token 失败 (${config.id}):`, tokenData.errmsg);
+      return { success: false, error: `微信 Token 获取失败: ${tokenData.errmsg} (原因为:${tokenData.errcode})` };
     }
 
     const accessToken = tokenData.access_token;
 
     // 2. 生成小程序码
-    // 使用 wxacode.getUnlimited 接口，可以生成无限数量的小程序码
     const qrCodeUrl = `https://api.weixin.qq.com/wxa/getwxacodeunlimit?access_token=${accessToken}`;
-
     const qrRes = await fetch(qrCodeUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        scene: scene, // scene 参数最大 32 字符
+        scene: scene,
         page,
         check_path: checkPath,
         env_version: envVersion,
@@ -72,31 +68,61 @@ export async function generateMiniProgramQRCode(
       })
     });
 
-    // 检查返回的是否是图片
     const contentType = qrRes.headers.get('content-type');
     if (contentType && contentType.includes('image')) {
-      const buffer = await qrRes.arrayBuffer();
-      return Buffer.from(buffer);
+      const arrayBuffer = await qrRes.arrayBuffer();
+      return { success: true, buffer: Buffer.from(arrayBuffer) };
     } else {
-      // 返回的是 JSON 错误信息
       const errorData = await qrRes.json();
-      console.error('生成小程序码失败:', errorData);
-      return null;
+      console.error(`[WeChat] 生成小程序码失败 (${config.id}):`, errorData);
+      return { success: false, error: `微信二维码生成失败: ${errorData.errmsg || '未知错误'} (errcode: ${errorData.errcode})` };
     }
   } catch (error) {
-    console.error('生成小程序码异常:', error);
-    return null;
+    console.error(`[WeChat] 生成小程序码异常 (${config.id}):`, error);
+    return { success: false, error: '生成二维码时发生异常，请检查网络或配置' };
   }
 }
 
+// 生成小程序码
+export async function generateMiniProgramQRCode(
+  scene: string,
+  config: MiniAppConfig
+): Promise<Buffer | null> {
+  const result = await generateMiniProgramQRCodeVerbose(scene, config);
+  return result.success ? result.buffer! : null;
+}
+
 // 创建登录场景（调用小程序后端）
+interface ScanLoginRequestMeta {
+  miniAppId?: string;
+  wechatAppId?: string;
+}
+
+interface CreateLoginSceneOptions {
+  meta?: ScanLoginRequestMeta;
+  allowLegacyFallback?: boolean;
+}
+
+interface CreateLoginSceneResult {
+  success: true;
+  scene: string;
+  expiresIn: number;
+}
+
+interface CreateLoginSceneError {
+  success: false;
+  error: string;
+}
+
 export async function createLoginScene(
   apiUrl: string,
-  meta?: { miniAppId?: string; wechatAppId?: string }
-): Promise<{ scene: string; expiresIn: number } | null> {
+  options?: CreateLoginSceneOptions
+): Promise<CreateLoginSceneResult | CreateLoginSceneError> {
+  const { meta, allowLegacyFallback = true } = options ?? {};
+
   try {
     const requestOnce = async (
-      requestMeta?: { miniAppId?: string; wechatAppId?: string }
+      requestMeta?: ScanLoginRequestMeta
     ): Promise<{ ok: true; scene: string; expiresIn: number } | { ok: false; message: string }> => {
       const res = await fetch(`${apiUrl}/api/scan-login/create`, {
         method: 'POST',
@@ -125,15 +151,16 @@ export async function createLoginScene(
     };
 
     const first = await requestOnce(meta);
-    if (!first.ok && meta) {
+    if (!first.ok && meta && allowLegacyFallback) {
       const second = await requestOnce(undefined);
-      if (second.ok) return { scene: second.scene, expiresIn: second.expiresIn };
+      if (second.ok) return { success: true, scene: second.scene, expiresIn: second.expiresIn };
+      return { success: false, error: second.message };
     }
-    if (first.ok) return { scene: first.scene, expiresIn: first.expiresIn };
-    return null;
+    if (first.ok) return { success: true, scene: first.scene, expiresIn: first.expiresIn };
+    return { success: false, error: first.message };
   } catch (error) {
     console.error('创建登录场景失败:', error);
-    return null;
+    return { success: false, error: '创建登录场景失败' };
   }
 }
 
@@ -154,11 +181,13 @@ export interface ScanLoginStatus {
 export async function checkLoginStatus(
   scene: string,
   apiUrl: string,
-  meta?: { miniAppId?: string; wechatAppId?: string }
+  options?: { meta?: ScanLoginRequestMeta; allowLegacyFallback?: boolean }
 ): Promise<ScanLoginStatus> {
+  const { meta, allowLegacyFallback = true } = options ?? {};
+
   try {
     const requestOnce = async (
-      requestMeta?: { miniAppId?: string; wechatAppId?: string }
+      requestMeta?: ScanLoginRequestMeta
     ): Promise<{ ok: true; data: Record<string, unknown> } | { ok: false; message: string }> => {
       const query = new URLSearchParams({ scene });
       if (requestMeta?.miniAppId) query.set('miniAppId', requestMeta.miniAppId);
@@ -167,6 +196,7 @@ export async function checkLoginStatus(
       const res = await fetch(`${apiUrl}/api/scan-login/status?${query.toString()}`);
       const raw = await parseJsonIfPossible(res);
       const data = isObjectRecord(raw) ? raw : null;
+      console.log(`[WeChatStatus] Raw data from ${apiUrl}:`, JSON.stringify(data));
       if (!res.ok) {
         const message = (data ? readErrorMessage(data) : undefined) || `HTTP ${res.status}`;
         return { ok: false, message };
@@ -189,7 +219,7 @@ export async function checkLoginStatus(
     const failureStatus = data?.status as unknown;
     if (failureStatus === 'expired') return { status: 'expired', message: failureMessage };
 
-    if (meta) {
+    if (meta && allowLegacyFallback) {
       const second = await requestOnce(undefined);
       const data2 = second.ok ? second.data : null;
       if (data2?.success === true) {

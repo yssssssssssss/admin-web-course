@@ -4,10 +4,12 @@ export type CaseRecord = {
   id?: string;
   title: string;
   content: string;
+  content_html?: string | null;
   images: string[];
   tags: string[];
   related_products: string[];
   user_id?: string;
+  target_user_id?: string;
   user_name?: string;
   user_avatar?: string;
   status: "draft" | "published" | "rejected";
@@ -28,26 +30,41 @@ export const listCases = async (userId: string) => {
   const { data, error } = await supabase
     .from(table)
     .select("*")
-    .eq("user_id", userId)  // 按用户过滤
+    .eq("target_user_id", userId)
     .order("created_at", { ascending: false });
   if (error) throw new Error(`获取案例列表失败: ${error.message}`);
 
-  // 自定义排序：待审核 → 置顶 → 发布时间
   const cases = data as CaseRecord[];
-  return cases.sort((a, b) => {
-    // 1. 待审核案例优先
-    if (a.status === 'draft' && b.status !== 'draft') return -1;
-    if (a.status !== 'draft' && b.status === 'draft') return 1;
+  return sortCases(cases);
+};
 
-    // 2. 置顶案例其次
+const sortCases = (cases: CaseRecord[]) => {
+  return cases.sort((a, b) => {
     if (a.is_pinned && !b.is_pinned) return -1;
     if (!a.is_pinned && b.is_pinned) return 1;
 
-    // 3. 按时间排序
-    const aTime = a.pinned_at || a.created_at || '';
-    const bTime = b.pinned_at || b.created_at || '';
+    // 置顶内部按置顶时间倒序；无置顶时间则回退创建时间
+    if (a.is_pinned && b.is_pinned) {
+      const aPinnedTime = a.pinned_at || a.created_at || "";
+      const bPinnedTime = b.pinned_at || b.created_at || "";
+      return bPinnedTime.localeCompare(aPinnedTime);
+    }
+
+    // 非置顶中仍保持待审核优先
+    if (a.status === "draft" && b.status !== "draft") return -1;
+    if (a.status !== "draft" && b.status === "draft") return 1;
+
+    const aTime = a.pinned_at || a.created_at || "";
+    const bTime = b.pinned_at || b.created_at || "";
     return bTime.localeCompare(aTime);
   });
+};
+
+export const listAllCases = async () => {
+  const supabase = getSupabaseServiceClient();
+  const { data, error } = await supabase.from(table).select("*").order("created_at", { ascending: false });
+  if (error) throw new Error(`获取案例列表失败: ${error.message}`);
+  return sortCases(data as CaseRecord[]);
 };
 
 /**
@@ -59,7 +76,7 @@ export const getCaseById = async (id: string, userId?: string) => {
 
   // 如果提供了 userId，验证归属权
   if (userId) {
-    query.eq("user_id", userId);
+    query.eq("target_user_id", userId);
   }
 
   const { data, error } = await query.single();
@@ -67,14 +84,28 @@ export const getCaseById = async (id: string, userId?: string) => {
   return data as CaseRecord;
 };
 
+export const updateCaseById = async (id: string, payload: Partial<CaseRecord>) => {
+  const supabase = getSupabaseServiceClient();
+  const { data, error } = await supabase.from(table).update(payload).eq("id", id).select("*").single();
+  if (error) throw new Error(`更新案例失败: ${error.message}`);
+  return data as CaseRecord;
+};
+
+export const deleteCaseById = async (id: string) => {
+  const supabase = getSupabaseServiceClient();
+  const { error } = await supabase.from(table).delete().eq("id", id);
+  if (error) throw new Error(`删除案例失败: ${error.message}`);
+  return true;
+};
+
 /**
  * 创建案例（绑定用户）
  */
-export const createCase = async (userId: string, payload: Omit<CaseRecord, 'user_id'>) => {
+export const createCase = async (userId: string, payload: Omit<CaseRecord, "user_id" | "target_user_id">) => {
   const supabase = getSupabaseServiceClient();
   const { data, error } = await supabase
     .from(table)
-    .insert({ ...payload, user_id: userId })
+    .insert({ ...payload, user_id: userId, target_user_id: userId })
     .select("*")
     .single();
   if (error) throw new Error(`创建案例失败: ${error.message}`);
@@ -86,11 +117,12 @@ export const createCase = async (userId: string, payload: Omit<CaseRecord, 'user
  */
 export const updateCase = async (id: string, userId: string, payload: Partial<CaseRecord>) => {
   const supabase = getSupabaseServiceClient();
+  const { user_id: _userId, target_user_id: _targetUserId, ...safePayload } = payload;
   const { data, error } = await supabase
     .from(table)
-    .update(payload)
+    .update(safePayload)
     .eq("id", id)
-    .eq("user_id", userId)  // 只能更新自己的案例
+    .eq("target_user_id", userId)
     .select("*")
     .single();
   if (error) throw new Error(`更新案例失败: ${error.message}`);
@@ -113,7 +145,7 @@ export const deleteCase = async (id: string, userId: string) => {
     .from(table)
     .delete()
     .eq("id", id)
-    .eq("user_id", userId);  // 只能删除自己的案例
+    .eq("target_user_id", userId);
   if (error) throw new Error(`删除案例失败: ${error.message}`);
   if (count === 0) throw new Error("案例不存在或无权限删除");
   return true;

@@ -4,14 +4,20 @@ import * as tencentcloud from 'tencentcloud-sdk-nodejs';
 // Server-side only - handles secure Tencent Cloud VOD CommitUpload operation
 export async function POST(request: NextRequest) {
   try {
+    const secretId = process.env.TENCENT_SECRET_ID;
+    const secretKey = process.env.TENCENT_SECRET_KEY;
+    if (!secretId || !secretKey) {
+      return NextResponse.json({ success: false, message: "服务器未配置腾讯云密钥" }, { status: 500 });
+    }
+
     // Initialize Tencent Cloud VOD client
     const { vod } = tencentcloud;
     const VodClient = vod.v20180717.Client;
     
     const client = new VodClient({
       credential: {
-        secretId: process.env.TENCENT_SECRET_ID || '',
-        secretKey: process.env.TENCENT_SECRET_KEY || '',
+        secretId,
+        secretKey,
       },
       region: process.env.TENCENT_REGION || 'ap-guangzhou',
       profile: {

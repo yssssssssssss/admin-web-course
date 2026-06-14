@@ -2,15 +2,26 @@ import { NextResponse } from 'next/server';
 import { getSupabaseServiceClient } from '@/lib/supabase';
 import { getSessionUser } from '@/lib/server-session';
 
-// 定义课程数据类型
-interface Course {
-  course_id: string;
-  title: string;
-  description: string;
-  created_at: string;
-  owner_id: string;
-  [key: string]: any;
-}
+const applyCourseOrdering = <T extends { sort_number?: number | null; created_at?: string | null; course_id?: string | null }>(courses: T[]) =>
+  [...courses].sort((a, b) => {
+    const sortA = typeof a.sort_number === 'number' && Number.isFinite(a.sort_number)
+      ? a.sort_number
+      : Number.MAX_SAFE_INTEGER;
+    const sortB = typeof b.sort_number === 'number' && Number.isFinite(b.sort_number)
+      ? b.sort_number
+      : Number.MAX_SAFE_INTEGER;
+    if (sortA !== sortB) {
+      return sortA - sortB;
+    }
+
+    const createdA = typeof a.created_at === 'string' ? new Date(a.created_at).getTime() : 0;
+    const createdB = typeof b.created_at === 'string' ? new Date(b.created_at).getTime() : 0;
+    if (createdA !== createdB) {
+      return createdB - createdA;
+    }
+
+    return String(a.course_id || '').localeCompare(String(b.course_id || ''));
+  });
 
 export async function GET(request: Request) {
   try {
@@ -28,42 +39,94 @@ export async function GET(request: Request) {
     // 使用服务端 Supabase 客户端，避免匿名密钥的RLS限制
     const supabase = getSupabaseServiceClient();
 
-    let data: any[] | null = null;
-    let error: any = null;
+    const isMissingColumnError = (err: any) => {
+      const message = String(err?.message || '');
+      return err?.code === '42703' || (message.includes('column') && message.includes('does not exist'));
+    };
 
-    // 尝试按 user_id / owner_id 查询；如字段不存在或无数据，则回退为全量查询后服务端过滤
-    const r1 = await supabase.from('courses').select('*').eq('user_id', sessionUser.userId).order('created_at', { ascending: false });
-    data = r1.data as any[] | null;
-    error = r1.error;
+    let data: any[] = [];
+    let userIdQueryError: any = null;
+    let ownerIdQueryError: any = null;
 
-    if (error || !data || data.length === 0) {
-      const r2 = await supabase.from('courses').select('*').eq('owner_id', sessionUser.userId).order('created_at', { ascending: false });
-      data = r2.data as any[] | null;
-      error = r2.error;
+    // 优先按 user_id 查询
+    const byUserId = await supabase
+      .from('courses')
+      .select('*')
+      .eq('user_id', sessionUser.userId)
+      .order('sort_number', { ascending: true, nullsFirst: false })
+      .order('created_at', { ascending: false })
+      .order('course_id', { ascending: true });
+    userIdQueryError = byUserId.error;
+
+    if (userIdQueryError && !isMissingColumnError(userIdQueryError)) {
+      console.error('按 user_id 查询课程失败:', userIdQueryError);
+      return NextResponse.json(
+        {
+          error: '查询课程失败',
+          details: userIdQueryError.message || '未知错误',
+        },
+        { status: 500 },
+      );
     }
 
-    if (error || !data || data.length === 0) {
-      const r3 = await supabase.from('courses').select('*').order('created_at', { ascending: false });
-      data = r3.data as any[] | null;
-      error = r3.error;
+    if (Array.isArray(byUserId.data) && byUserId.data.length > 0) {
+      data = applyCourseOrdering(byUserId.data);
+    }
 
-      if (error) {
-        console.error('查询课程失败:', error);
+    // 若无结果，再按 owner_id 查询
+    if (data.length === 0) {
+      const byOwnerId = await supabase
+        .from('courses')
+        .select('*')
+        .eq('owner_id', sessionUser.userId)
+        .order('sort_number', { ascending: true, nullsFirst: false })
+        .order('created_at', { ascending: false })
+        .order('course_id', { ascending: true });
+      ownerIdQueryError = byOwnerId.error;
+
+      if (ownerIdQueryError && !isMissingColumnError(ownerIdQueryError)) {
+        console.error('按 owner_id 查询课程失败:', ownerIdQueryError);
         return NextResponse.json(
           {
             error: '查询课程失败',
-            details: error.message || '未知错误',
+            details: ownerIdQueryError.message || '未知错误',
           },
           { status: 500 },
         );
       }
 
-      data = (data || []).filter((c: any) => c?.user_id === sessionUser.userId || c?.owner_id === sessionUser.userId);
+      if (Array.isArray(byOwnerId.data) && byOwnerId.data.length > 0) {
+        data = applyCourseOrdering(byOwnerId.data);
+      }
     }
-    
-    // 确保data是数组
-    data = data || [];
-    
+
+    // 仅在 user_id 与 owner_id 字段都不可用时，才回退到全量扫描
+    if (data.length === 0 && userIdQueryError && ownerIdQueryError) {
+      const scanAll = await supabase
+        .from('courses')
+        .select('*')
+        .order('sort_number', { ascending: true, nullsFirst: false })
+        .order('created_at', { ascending: false })
+        .order('course_id', { ascending: true });
+
+      if (scanAll.error) {
+        console.error('回退全量查询课程失败:', scanAll.error);
+        return NextResponse.json(
+          {
+            error: '查询课程失败',
+            details: scanAll.error.message || '未知错误',
+          },
+          { status: 500 },
+        );
+      }
+
+      data = applyCourseOrdering(
+        (scanAll.data || []).filter(
+          (c: any) => c?.user_id === sessionUser.userId || c?.owner_id === sessionUser.userId
+        ),
+      );
+    }
+
     // 确保返回的数据格式正确，为前端生成tab buttons做准备
     const formattedCourses = data.map((course) => {
       const rawOwnerId = typeof course?.user_id !== 'undefined' ? course.user_id : course.owner_id;
@@ -75,15 +138,18 @@ export async function GET(request: Request) {
         description: course.description || '',
         created_at: course.created_at,
         owner_id: rawOwnerId,
+        sort_number: typeof course?.sort_number === 'number' ? course.sort_number : null,
         cover_image: course.cover_image || null,
         onshow: typeof rawOnshow === 'boolean' ? rawOnshow : !!rawOnshow,
+        is_free: !!course.is_free,
       };
     });
-    const result = filterOnshow ? formattedCourses.filter((c) => !!c.onshow) : formattedCourses;
+    const orderedCourses = applyCourseOrdering(formattedCourses);
+    const result = filterOnshow ? orderedCourses.filter((c) => !!c.onshow) : orderedCourses;
     return NextResponse.json(result);
   } catch (error: any) {
     console.error('服务器错误:', error);
-    return NextResponse.json({ 
+    return NextResponse.json({
       error: '服务器错误',
       details: error.message || '未知错误',
       stack: process.env.NODE_ENV === 'development' ? error.stack : undefined

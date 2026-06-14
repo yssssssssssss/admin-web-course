@@ -9,8 +9,8 @@
 环境变量配置：
 - TENCENT_SECRET_ID: 腾讯云 SecretId
 - TENCENT_SECRET_KEY: 腾讯云 SecretKey
-- COS_BUCKET: 存储桶名称（例如: classroom-1312406422）
-- COS_REGION: 地域（例如: ap-guangzhou）
+- TENCENT_COS_BUCKET: 存储桶名称（例如: classroom-1312406422）
+- TENCENT_COS_REGION: 地域（例如: ap-guangzhou）
 """
 
 import os
@@ -33,8 +33,8 @@ except ImportError:
 
 SECRET_ID = os.getenv("TENCENT_SECRET_ID") or ""
 SECRET_KEY = os.getenv("TENCENT_SECRET_KEY") or ""
-BUCKET = os.getenv("COS_BUCKET") or ""
-REGION = os.getenv("COS_REGION") or ""
+BUCKET = os.getenv("TENCENT_COS_BUCKET") or ""
+REGION = os.getenv("TENCENT_COS_REGION") or ""
 
 # 初始化 COS 客户端
 _cos_client: Optional[CosS3Client] = None
@@ -46,7 +46,7 @@ def get_cos_client() -> CosS3Client:
         if not SECRET_ID or not SECRET_KEY or not BUCKET or not REGION:
             raise RuntimeError(
                 "COS 配置不完整：需要环境变量 "
-                "TENCENT_SECRET_ID/TENCENT_SECRET_KEY/COS_BUCKET/COS_REGION"
+                "TENCENT_SECRET_ID/TENCENT_SECRET_KEY/TENCENT_COS_BUCKET/TENCENT_COS_REGION"
             )
         config = CosConfig(
             Region=REGION,

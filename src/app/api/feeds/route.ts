@@ -1,7 +1,24 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSupabaseServiceClient } from '@/lib/supabase';
+import { getSessionUser } from '@/lib/server-session';
 
 const supabase = getSupabaseServiceClient();
+
+const stripPromptLabel = (value: unknown) => {
+  if (typeof value !== 'string') return value;
+  let out = value.trim();
+  const labels = ['上装', '外套', '内搭', '下装', '鞋子', '鞋', '配饰', '饰品', '场景'];
+  for (const label of labels) {
+    const variants = [`${label}：`, `${label}:`, `${label} :`, `${label} ：`];
+    for (const v of variants) {
+      if (out.startsWith(v)) {
+        out = out.slice(v.length).trim();
+        break;
+      }
+    }
+  }
+  return out;
+};
 
 // 定义场景分类数据类型
 interface FeedsCategory {
@@ -30,6 +47,11 @@ async function GET_CATEGORIES(): Promise<NextResponse> {
 // 处理创建场景分类请求
 async function POST_CATEGORIES(request: NextRequest): Promise<NextResponse> {
   try {
+    const session = await getSessionUser();
+    if (!session) {
+      return NextResponse.json({ error: '未登录' }, { status: 401 });
+    }
+
     const { feed_name } = await request.json();
 
     if (!feed_name) {
@@ -68,6 +90,11 @@ async function POST_CATEGORIES(request: NextRequest): Promise<NextResponse> {
 // 处理更新场景分类请求
 async function PATCH_CATEGORIES(request: NextRequest): Promise<NextResponse> {
   try {
+    const session = await getSessionUser();
+    if (!session) {
+      return NextResponse.json({ error: '未登录' }, { status: 401 });
+    }
+
     const { id, feed_name, scene_status } = await request.json();
 
     if (!id) {
@@ -96,6 +123,11 @@ async function PATCH_CATEGORIES(request: NextRequest): Promise<NextResponse> {
 // 处理删除场景分类请求
 async function DELETE_CATEGORIES(request: NextRequest): Promise<NextResponse> {
   try {
+    const session = await getSessionUser();
+    if (!session) {
+      return NextResponse.json({ error: '未登录' }, { status: 401 });
+    }
+
     const { searchParams } = new URL(request.url);
     const id = searchParams.get('id');
 
@@ -177,15 +209,15 @@ async function fixDuplicateSortNumbers(categoryId?: string): Promise<void> {
     }
 
     // 如果有需要更新的feed，批量更新
-      if (updates.length > 0) {
-        const { error: updateError } = await supabase
-          .from('feeds')
-          .upsert(updates, {
-            onConflict: 'id',
-            ignoreDuplicates: false
-          });
-        if (updateError) throw updateError;
-      }
+    if (updates.length > 0) {
+      const { error: updateError } = await supabase
+        .from('feeds')
+        .upsert(updates, {
+          onConflict: 'id',
+          ignoreDuplicates: false
+        });
+      if (updateError) throw updateError;
+    }
   }
 }
 
@@ -201,6 +233,10 @@ async function GET_FEEDS(request: NextRequest): Promise<NextResponse> {
 
     // 如果需要修复重复值，先执行修复
     if (fixDuplicates) {
+      const session = await getSessionUser();
+      if (!session) {
+        return NextResponse.json({ error: '未登录' }, { status: 401 });
+      }
       await fixDuplicateSortNumbers(categoryId || undefined);
     }
 
@@ -208,7 +244,8 @@ async function GET_FEEDS(request: NextRequest): Promise<NextResponse> {
     let query = supabase
       .from('feeds')
       .select('*, feeds_category(feed_name)')
-      .order('sort_number', { ascending: true });
+      .order('sort_number', { ascending: true })
+      .order('id', { ascending: true });
 
     // 按分类过滤
     if (categoryId) {
@@ -247,6 +284,11 @@ async function GET_FEEDS(request: NextRequest): Promise<NextResponse> {
 // 处理创建feed请求
 async function POST_FEEDS(request: NextRequest): Promise<NextResponse> {
   try {
+    const session = await getSessionUser();
+    if (!session) {
+      return NextResponse.json({ error: '未登录' }, { status: 401 });
+    }
+
     const feedData = await request.json();
 
     if (!feedData.category_id) {
@@ -294,15 +336,125 @@ async function POST_FEEDS(request: NextRequest): Promise<NextResponse> {
 // 处理更新feed请求
 async function PATCH_FEEDS(request: NextRequest): Promise<NextResponse> {
   try {
-    const { id, ...updateData } = await request.json();
+    const session = await getSessionUser();
+    if (!session) {
+      return NextResponse.json({ error: '未登录' }, { status: 401 });
+    }
+
+    const payload = await request.json();
+
+    // 批量更新（用于拖拽排序）
+    if (Array.isArray(payload?.updates)) {
+      const updates: Array<{ id: string; sort_number: number }> = payload.updates
+        .filter((item: any) => item && typeof item.id === 'string' && item.id.trim().length > 0)
+        .map((item: any) => {
+          const n = Number(item.sort_number);
+          return { id: item.id, sort_number: n };
+        });
+
+      if (updates.length === 0) {
+        return NextResponse.json({ error: '更新列表不能为空' }, { status: 400 });
+      }
+
+      for (const item of updates) {
+        if (!Number.isInteger(item.sort_number) || item.sort_number <= 0) {
+          return NextResponse.json({ error: 'sort_number必须为正整数' }, { status: 400 });
+        }
+      }
+
+      // 先找出涉及到的分类（用于后续归一化修复重复/缺失 sort_number）
+      const ids = updates.map((u) => u.id);
+      const { data: idRows, error: idFetchError } = await supabase
+        .from('feeds')
+        .select('id, category_id')
+        .in('id', ids);
+      if (idFetchError) throw idFetchError;
+
+      const categoryIds = Array.from(
+        new Set((idRows || []).map((r: any) => r?.category_id).filter((v: any) => typeof v === 'string' && v.length > 0))
+      );
+
+      // 顺序执行更新，避免并发写入加剧不一致；更新后对涉及分类进行一次归一化
+      const failures: string[] = [];
+      for (const item of updates) {
+        const { error, data } = await supabase
+          .from('feeds')
+          .update({ sort_number: item.sort_number })
+          .eq('id', item.id)
+          .select('id')
+          .single();
+        if (error) {
+          failures.push(error.message);
+          continue;
+        }
+        if (!data?.id) {
+          failures.push('更新失败：未找到记录');
+        }
+      }
+
+      for (const categoryId of categoryIds) {
+        await fixDuplicateSortNumbers(categoryId);
+      }
+
+      if (failures.length > 0) {
+        return NextResponse.json({ error: failures[0] }, { status: 500 });
+      }
+
+      return NextResponse.json({
+        success: true,
+        updated: updates.length
+      });
+    }
+
+    const { id, ...updateData } = payload;
 
     if (!id) {
       return NextResponse.json({ error: 'Feed ID不能为空' }, { status: 400 });
     }
 
+    // 白名单字段，避免前端透传更新任意列
+    const allowedKeys = new Set([
+      'img_url',
+      'feed_title',
+      'feed_itme',
+      'category_id',
+      'character_style',
+      'status',
+      'sort_number',
+      'img_source',
+      'prompt_top',
+      'prompt_top1',
+      'prompt_top2',
+      'prompt_bottom',
+      'prompt_shoes',
+      'prompt_accessories',
+      'prompt_scene',
+      'style_summary',
+      'suitable_scenes',
+      'suitable_seasons',
+      'ai_analyzed_at',
+      'ai_provider',
+      'ai_model',
+      'ai_prompt_version',
+    ]);
+
+    const safeUpdateData: Record<string, unknown> = {};
+    Object.keys(updateData || {}).forEach((key) => {
+      if (!allowedKeys.has(key)) return;
+      if (key.startsWith('prompt_')) {
+        safeUpdateData[key] = stripPromptLabel(updateData[key]);
+        return;
+      }
+      safeUpdateData[key] = updateData[key];
+    });
+
+    if (Object.keys(safeUpdateData).length === 0) {
+      return NextResponse.json({ error: '无可更新字段' }, { status: 400 });
+    }
+
     const { data, error } = await supabase
       .from('feeds')
-      .update(updateData)
+      .update(safeUpdateData)
       .eq('id', id)
       .select('*, feeds_category(feed_name)')
       .single();
@@ -318,6 +470,11 @@ async function PATCH_FEEDS(request: NextRequest): Promise<NextResponse> {
 // 处理删除feed请求
 async function DELETE_FEEDS(request: NextRequest): Promise<NextResponse> {
   try {
+    const session = await getSessionUser();
+    if (!session) {
+      return NextResponse.json({ error: '未登录' }, { status: 401 });
+    }
+
     const { searchParams } = new URL(request.url);
     const id = searchParams.get('id');
 
@@ -343,6 +500,11 @@ async function DELETE_FEEDS(request: NextRequest): Promise<NextResponse> {
 // 处理feed状态切换请求
 async function TOGGLE_FEED_STATUS(request: NextRequest): Promise<NextResponse> {
   try {
+    const session = await getSessionUser();
+    if (!session) {
+      return NextResponse.json({ error: '未登录' }, { status: 401 });
+    }
+
     const { searchParams } = new URL(request.url);
     const id = searchParams.get('id');
 
@@ -382,6 +544,11 @@ async function TOGGLE_FEED_STATUS(request: NextRequest): Promise<NextResponse> {
 // 处理分类状态切换请求
 async function TOGGLE_CATEGORY_STATUS(request: NextRequest): Promise<NextResponse> {
   try {
+    const session = await getSessionUser();
+    if (!session) {
+      return NextResponse.json({ error: '未登录' }, { status: 401 });
+    }
+
     const { searchParams } = new URL(request.url);
     const id = searchParams.get('id');
 

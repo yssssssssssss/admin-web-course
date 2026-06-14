@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { createLoginScene, generateMiniProgramQRCode, isWeChatConfigured } from '@/lib/wechat';
-import { getMiniAppConfig } from '@/lib/miniapp-config';
+import { createLoginScene, generateMiniProgramQRCodeVerbose, isWeChatConfigured } from '@/lib/wechat';
+import { getMiniAppConfig, hasScanLoginApiUrlConflict } from '@/lib/miniapp-config';
 
 export async function GET(request: NextRequest) {
     // 获取小程序 ID 参数
@@ -24,11 +24,16 @@ export async function GET(request: NextRequest) {
     }
 
     try {
+        const allowLegacyFallback = !hasScanLoginApiUrlConflict(appId);
+
         // 1. 创建登录场景
-        const sceneResult = await createLoginScene(config.apiUrl, { miniAppId: appId, wechatAppId: config.appId });
-        if (!sceneResult) {
+        const sceneResult = await createLoginScene(config.scanLoginApiUrl, {
+            meta: { miniAppId: appId, wechatAppId: config.appId },
+            allowLegacyFallback
+        });
+        if (!sceneResult.success) {
             return NextResponse.json(
-                { error: '创建登录场景失败' },
+                { error: sceneResult.error || '创建登录场景失败' },
                 { status: 500 }
             );
         }
@@ -36,16 +41,16 @@ export async function GET(request: NextRequest) {
         const { scene, expiresIn } = sceneResult;
 
         // 2. 生成小程序码
-        const qrCodeBuffer = await generateMiniProgramQRCode(scene, config);
-        if (!qrCodeBuffer) {
+        const qrCodeResult = await generateMiniProgramQRCodeVerbose(scene, config);
+        if (!qrCodeResult.success) {
             return NextResponse.json(
-                { error: '生成小程序码失败' },
+                { error: qrCodeResult.error || '生成小程序码失败' },
                 { status: 500 }
             );
         }
 
         // 3. 返回 base64 编码的图片
-        const base64Image = `data:image/png;base64,${qrCodeBuffer.toString('base64')}`;
+        const base64Image = `data:image/png;base64,${qrCodeResult.buffer!.toString('base64')}`;
 
         return NextResponse.json({
             success: true,

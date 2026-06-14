@@ -19,6 +19,7 @@
 | user_avatar | text | - | 学员头像 URL |
 | title | text | 非空 | 标题 |
 | content | text | 非空 | 正文 |
+| content_html | text | - | 富文本正文（带样式，供小程序/前端渲染） |
 | images | text[] | - | 图片 URL 列表 |
 | status | enum | 非空 | draft / published / rejected |
 | created_at | timestamptz | - | 创建时间 |
@@ -47,4 +48,3 @@
 | user_name | text | 唯一 | 用户名 |
 | user_code | text | - | 密码/口令（当前为明文存储，需谨慎） |
 | avatar_url | text | - | 头像 |
-

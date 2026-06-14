@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 
 // 定义组件属性类型
 interface UserAddModalProps {
@@ -25,36 +25,59 @@ export const UserAddModal: React.FC<UserAddModalProps> = ({ isOpen, onClose, onS
   const [searchResults, setSearchResults] = useState<SearchUser[]>([]);
   const [isSearching, setIsSearching] = useState(false);
 
+  useEffect(() => {
+    const keyword = searchKeyword.trim();
+    if (!keyword) {
+      setSearchResults([]);
+      setIsSearching(false);
+      return;
+    }
+
+    const controller = new AbortController();
+    setIsSearching(true);
+
+    const timer = setTimeout(async () => {
+      try {
+        const response = await fetch(
+          `/api/users/search?keyword=${encodeURIComponent(keyword)}`,
+          {
+            signal: controller.signal,
+            cache: 'no-store',
+          }
+        );
+
+        if (!response.ok) {
+          setSearchResults([]);
+          return;
+        }
+
+        const data = await response.json();
+        setSearchResults(Array.isArray(data) ? data : []);
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          console.error('搜索用户失败:', error);
+          setSearchResults([]);
+        }
+      } finally {
+        if (!controller.signal.aborted) {
+          setIsSearching(false);
+        }
+      }
+    }, 300);
+
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [searchKeyword]);
+
   // 如果模态框未打开，不渲染
   if (!isOpen) return null;
 
   // 处理搜索输入变化
-  const handleSearchChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleSearchChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const keyword = e.target.value;
     setSearchKeyword(keyword);
-    
-    if (keyword.trim().length > 0) {
-      setIsSearching(true);
-      
-      try {
-        // 调用真实API搜索用户
-        const response = await fetch(`/api/users/search?keyword=${encodeURIComponent(keyword)}`);
-        if (response.ok) {
-          const data = await response.json();
-          setSearchResults(data);
-        } else {
-          setSearchResults([]);
-        }
-      } catch (error) {
-        console.error('搜索用户失败:', error);
-        setSearchResults([]);
-      } finally {
-        setIsSearching(false);
-      }
-    } else {
-      setSearchResults([]);
-      setIsSearching(false);
-    }
   };
 
   // 处理搜索结果选择

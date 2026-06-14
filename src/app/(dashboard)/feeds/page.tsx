@@ -1,5 +1,5 @@
 "use client";
-import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { ToastNotification } from '@/components/ToastNotification';
 import CustomSelect from '@/components/CustomSelect';
@@ -29,8 +29,18 @@ interface Feed {
   category_id: string;
   character_style: string | null;
   status: boolean;
-  sort_number: number;
+  sort_number: number | null;
   img_source: string | null;
+  prompt_top?: string | null;
+  prompt_top1?: string | null;
+  prompt_top2?: string | null;
+  prompt_bottom?: string | null;
+  prompt_shoes?: string | null;
+  prompt_accessories?: string | null;
+  prompt_scene?: string | null;
+  suitable_scenes?: string[] | null;
+  suitable_seasons?: string[] | null;
+  ai_analyzed_at?: string | null;
   feeds_category?: { feed_name: string };
 }
 
@@ -49,6 +59,47 @@ const characterStyleTags: CharacterStyleTag[] = [
   { id: 'girlish', name: '少女型', color: '#90EE90' },
   { id: 'avant-garde', name: '前卫型', color: '#FFC0CB' }
 ];
+
+const seasonOptions = ['春', '夏', '秋', '冬'] as const;
+const sceneOptions = [
+  '日常通勤、休闲职场',
+  '行业峰会、公开演讲、讲课',
+  '艺术看展、下午茶、文化艺术沙龙',
+  '商务酒会、社交宴会',
+  '周末漫步、城市微度假、朋友休闲小聚',
+] as const;
+
+const parseStyleTagsFromValue = (value: string | null | undefined): string[] => {
+  if (!value) return [];
+  try {
+    const parsed = JSON.parse(value);
+    if (Array.isArray(parsed)) {
+      return parsed
+        .map((item) => (typeof item === 'string' ? item.trim() : ''))
+        .filter(Boolean);
+    }
+  } catch {
+    // ignore parse errors and fallback to plain text style value
+  }
+  const text = value.trim();
+  return text ? [text] : [];
+};
+
+const getAnalyzedTime = (feed: Feed): number => {
+  if (!feed.ai_analyzed_at) return 0;
+  const time = Date.parse(feed.ai_analyzed_at);
+  return Number.isNaN(time) ? 0 : time;
+};
+
+const compareFeedsByAnalysisTime = (a: Feed, b: Feed): number => {
+  const analyzedDiff = getAnalyzedTime(b) - getAnalyzedTime(a);
+  if (analyzedDiff !== 0) return analyzedDiff;
+
+  const sortDiff = (a.sort_number ?? Number.MAX_SAFE_INTEGER) - (b.sort_number ?? Number.MAX_SAFE_INTEGER);
+  if (sortDiff !== 0) return sortDiff;
+
+  return a.id.localeCompare(b.id);
+};
 
 // 开关组件
 const Switch = ({ checked, onChange }: { checked: boolean; onChange: (checked: boolean) => void }) => {
@@ -109,6 +160,8 @@ export default function FeedsPage() {
   const [categories, setCategories] = useState<FeedsCategory[]>([]);
   const [loading, setLoading] = useState(false);
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
+  const [sortIssuesByCategory, setSortIssuesByCategory] = useState<Record<string, { hasDuplicates: boolean; hasInvalid: boolean }>>({});
+  const [isFixingSortNumbers, setIsFixingSortNumbers] = useState(false);
   
   // 模态框状态
   const [showAddCategoryModal, setShowAddCategoryModal] = useState(false);
@@ -140,6 +193,40 @@ export default function FeedsPage() {
   // 模态窗状态管理
   const [showStyleModal, setShowStyleModal] = useState(false);
   const [currentFeedForStyle, setCurrentFeedForStyle] = useState<Feed | null>(null);
+
+  const [showPromptModal, setShowPromptModal] = useState(false);
+  const [currentFeedForPrompt, setCurrentFeedForPrompt] = useState<Feed | null>(null);
+  const [promptDraft, setPromptDraft] = useState({
+    prompt_top: '',
+    prompt_top1: '',
+    prompt_top2: '',
+    prompt_bottom: '',
+    prompt_shoes: '',
+    prompt_accessories: '',
+    prompt_scene: '',
+  });
+  const [seasonDraft, setSeasonDraft] = useState<string[]>([]);
+  const [sceneDraft, setSceneDraft] = useState<string[]>([]);
+  const [isAnalyzing, setIsAnalyzing] = useState(false);
+  const [analyzeForce, setAnalyzeForce] = useState(false);
+
+  // 批量AI分析（仅当前分类，跳过已分析）
+  const [showBatchAnalyzeModal, setShowBatchAnalyzeModal] = useState(false);
+  const [batchCategory, setBatchCategory] = useState<FeedsCategory | null>(null);
+  const [batchForce, setBatchForce] = useState(false);
+  const [batchStarted, setBatchStarted] = useState(false);
+  const [batchPaused, setBatchPaused] = useState(false);
+  const [batchTotal, setBatchTotal] = useState(0);
+  const [batchDone, setBatchDone] = useState(0);
+  const [batchSuccess, setBatchSuccess] = useState(0);
+  const [batchRunning, setBatchRunning] = useState(0);
+  const [batchFailed, setBatchFailed] = useState<Array<{ id: string; error: string }>>([]);
+
+  const batchConcurrency = 2;
+  const batchQueueRef = useRef<string[]>([]);
+  const batchRunningRef = useRef(0);
+  const batchPausedRef = useRef(false);
+  const batchActiveRef = useRef(false);
   
   // 分类展开状态
   const [expandedCategories, setExpandedCategories] = useState<{ [key: string]: boolean }>({});
@@ -236,60 +323,61 @@ export default function FeedsPage() {
         // 初始化标签选择状态
         const initialSelectedTags: { [feedId: string]: string[] } = {};
         feedsData.data.forEach((feed: Feed) => {
-          if (feed.character_style) {
-            try {
-              // 尝试解析character_style为字符串数组
-              const parsedStyles = JSON.parse(feed.character_style);
-              if (Array.isArray(parsedStyles)) {
-                initialSelectedTags[feed.id] = parsedStyles;
-              } else {
-                // 如果不是数组，将其作为单个标签处理
-                initialSelectedTags[feed.id] = [feed.character_style];
-              }
-            } catch (error) {
-              // 如果解析失败，将其作为单个标签处理
-              initialSelectedTags[feed.id] = [feed.character_style];
-            }
-          } else {
-            initialSelectedTags[feed.id] = [];
-          }
+          initialSelectedTags[feed.id] = parseStyleTagsFromValue(feed.character_style);
         });
         setSelectedStyleTags(initialSelectedTags);
         
-        // 内联重复值检测逻辑，避免循环依赖
+        // 内联排序号检测逻辑：重复值 + 非法值（null/<=0/非整数），避免循环依赖
         const duplicateCounts: Record<string, Record<number, number>> = {};
+        const invalidByCategory: Record<string, boolean> = {};
         
         // 初始化计数对象
         categoriesData.data.forEach((category: FeedsCategory) => {
           duplicateCounts[category.id] = {};
+          invalidByCategory[category.id] = false;
         });
         
         // 统计每个分类下的sort_number出现次数
         feedsData.data.forEach((feed: Feed) => {
           const categoryId = feed.category_id;
-          const sortNumber = feed.sort_number;
+          const sortNumberRaw = (feed as any)?.sort_number;
           
           if (!duplicateCounts[categoryId]) {
             duplicateCounts[categoryId] = {};
+            invalidByCategory[categoryId] = false;
           }
-          
-          duplicateCounts[categoryId][sortNumber] = (duplicateCounts[categoryId][sortNumber] || 0) + 1;
+
+          const n = typeof sortNumberRaw === 'number' ? sortNumberRaw : Number(sortNumberRaw);
+          if (!Number.isInteger(n) || n <= 0) {
+            invalidByCategory[categoryId] = true;
+            return;
+          }
+
+          duplicateCounts[categoryId][n] = (duplicateCounts[categoryId][n] || 0) + 1;
         });
         
         // 检查是否有重复值
-        let hasDuplicates = false;
+        let hasIssues = false;
+        const nextIssuesByCategory: Record<string, { hasDuplicates: boolean; hasInvalid: boolean }> = {};
         for (const categoryId in duplicateCounts) {
+          let catHasDup = false;
           for (const sortNumber in duplicateCounts[categoryId]) {
             if (duplicateCounts[categoryId][sortNumber] > 1) {
-              hasDuplicates = true;
+              hasIssues = true;
+              catHasDup = true;
               console.warn(`分类 ${categoryId} 中发现重复的sort_number: ${sortNumber}`);
             }
           }
+          const catHasInvalid = !!invalidByCategory[categoryId];
+          if (catHasInvalid) hasIssues = true;
+          nextIssuesByCategory[categoryId] = { hasDuplicates: catHasDup, hasInvalid: catHasInvalid };
         }
+
+        setSortIssuesByCategory(nextIssuesByCategory);
         
-        if (hasDuplicates) {
+        if (hasIssues) {
           setToast({ 
-            message: '检测到重复的排序号，建议修复', 
+            message: '检测到异常的排序号（重复/缺失），建议修复', 
             type: 'error' 
           });
         }
@@ -304,6 +392,27 @@ export default function FeedsPage() {
     }
   }, []);
 
+  const handleFixSortNumbers = useCallback(async (categoryId?: string) => {
+    if (isFixingSortNumbers) return;
+    setIsFixingSortNumbers(true);
+    try {
+      const url = categoryId
+        ? `/api/feeds?fixDuplicates=true&categoryId=${encodeURIComponent(categoryId)}&limit=1`
+        : `/api/feeds?fixDuplicates=true&limit=1`;
+      const resp = await fetch(url);
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok) {
+        throw new Error(data?.error || `修复失败: ${resp.status}`);
+      }
+      setToast({ message: '排序号已修复', type: 'success' });
+      await fetchData();
+    } catch (e: any) {
+      setToast({ message: `修复排序号失败: ${e?.message || '未知错误'}`, type: 'error' });
+    } finally {
+      setIsFixingSortNumbers(false);
+    }
+  }, [fetchData, isFixingSortNumbers]);
+
   // 初始加载数据
   useEffect(() => {
     fetchData();
@@ -312,9 +421,10 @@ export default function FeedsPage() {
   // ESC键关闭模态窗
   useEffect(() => {
     const handleEscKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && showStyleModal) {
-        setShowStyleModal(false);
-      }
+      if (event.key !== 'Escape') return;
+      if (showStyleModal) setShowStyleModal(false);
+      if (showPromptModal) setShowPromptModal(false);
+      if (showBatchAnalyzeModal) setShowBatchAnalyzeModal(false);
     };
     
     // 添加事件监听器
@@ -324,7 +434,7 @@ export default function FeedsPage() {
     return () => {
       window.removeEventListener('keydown', handleEscKey);
     };
-  }, [showStyleModal]);
+  }, [showStyleModal, showPromptModal, showBatchAnalyzeModal]);
   
   // 分组feed数据
   const feedsByCategory = useMemo(() => {
@@ -349,9 +459,9 @@ export default function FeedsPage() {
       }
     });
     
-    // 排序
+    // 排序：每个分类内按 AI 分析时间从新到旧展示，未分析的记录稳定排在后面。
     Object.keys(grouped).forEach(categoryId => {
-      grouped[categoryId].sort((a, b) => a.sort_number - b.sort_number);
+      grouped[categoryId].sort(compareFeedsByAnalysisTime);
     });
     
     return grouped;
@@ -789,28 +899,11 @@ export default function FeedsPage() {
         }
       }
       
-      // 获取当前分类的最大sort_number
-      let maxSortNumber = 0;
-      try {
-        const response = await fetch(`/api/feeds?categoryId=${selectedCategoryId}&limit=1&page=1`);
-        if (response.ok) {
-          const data = await response.json();
-          if (data.pagination && data.pagination.total > 0) {
-            // 获取当前分类下的所有feed，以找到最大的sort_number
-            const allFeedsResponse = await fetch(`/api/feeds?categoryId=${selectedCategoryId}&limit=${data.pagination.total}&page=1`);
-            if (allFeedsResponse.ok) {
-              const allFeedsData = await allFeedsResponse.json();
-              if (Array.isArray(allFeedsData.data)) {
-                // 找到最大的sort_number
-                maxSortNumber = Math.max(...allFeedsData.data.map((feed: any) => feed.sort_number || 0), 0);
-              }
-            }
-          }
-        }
-      } catch (error) {
-        console.error('获取最大sort_number失败:', error);
-        // 如果获取失败，继续执行，后端会自动生成
-      }
+      // 直接基于当前内存数据计算最大序号，避免额外两次网络请求
+      const maxSortNumber = feeds.reduce((max, feed) => {
+        if (feed.category_id !== selectedCategoryId) return max;
+        return Math.max(max, feed.sort_number || 0);
+      }, 0);
       
       // 创建上传任务，传入当前分类ID和分配的sort_number
       const tasks = validFiles.map((file, index) => ({
@@ -945,7 +1038,9 @@ export default function FeedsPage() {
     try {
       // 获取同一分类的所有feed
       const categoryId = draggedItem.category_id;
-      const categoryFeeds = feeds.filter(feed => feed.category_id === categoryId);
+      const categoryFeeds = feeds
+        .filter(feed => feed.category_id === categoryId)
+        .sort(compareFeedsByAnalysisTime);
       
       // 计算新的排序
       const draggedIndex = categoryFeeds.findIndex(feed => feed.id === draggedItem.id);
@@ -991,24 +1086,30 @@ export default function FeedsPage() {
       
       setFeeds(updatedFeeds);
       
-      // 调用API更新所有feed的序号，确保服务器状态与本地一致
-      const updatePromises = feedsToUpdate.map(feed => {
-        return fetch('/api/feeds', {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
+      // 仅提交序号发生变化的记录，减少无效写入
+      const changedFeeds = feedsToUpdate.filter((feed) => {
+        const original = categoryFeeds.find((f) => f.id === feed.id);
+        return !original || (original.sort_number || 0) !== (feed.sort_number || 0);
+      });
+
+      if (changedFeeds.length === 0) {
+        setToast({ message: '排序无需更新', type: 'success' });
+        return;
+      }
+
+      // 批量更新排序，降低网络往返与服务端压力
+      const response = await fetch('/api/feeds', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          updates: changedFeeds.map((feed) => ({
             id: feed.id,
             sort_number: feed.sort_number
-          })
-        });
+          }))
+        })
       });
-      
-      // 并行API调用，限制并发数
-      const results = await Promise.all(updatePromises);
-      
-      // 检查所有API调用是否成功
-      const failedResults = results.filter(result => !result.ok);
-      if (failedResults.length > 0) {
+
+      if (!response.ok) {
         throw new Error('更新排序失败');
       }
       
@@ -1200,6 +1301,240 @@ export default function FeedsPage() {
       fetchData();
     }
   };
+
+  const openPromptModal = (feed: Feed) => {
+    setCurrentFeedForPrompt(feed);
+    setPromptDraft({
+      prompt_top: feed.prompt_top || '',
+      prompt_top1: feed.prompt_top1 || '',
+      prompt_top2: feed.prompt_top2 || '',
+      prompt_bottom: feed.prompt_bottom || '',
+      prompt_shoes: feed.prompt_shoes || '',
+      prompt_accessories: feed.prompt_accessories || '',
+      prompt_scene: feed.prompt_scene || '',
+    });
+    setSceneDraft(Array.isArray(feed.suitable_scenes) ? feed.suitable_scenes.filter(Boolean) : []);
+    setSeasonDraft(Array.isArray(feed.suitable_seasons) ? feed.suitable_seasons.filter(Boolean) : []);
+    setAnalyzeForce(false);
+    setShowPromptModal(true);
+  };
+
+  const handleSavePrompt = async () => {
+    if (!currentFeedForPrompt) return;
+    try {
+      const response = await fetch('/api/feeds', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id: currentFeedForPrompt.id,
+          prompt_top: promptDraft.prompt_top,
+          prompt_top1: promptDraft.prompt_top1,
+          prompt_top2: promptDraft.prompt_top2,
+          prompt_bottom: promptDraft.prompt_bottom,
+          prompt_shoes: promptDraft.prompt_shoes,
+          prompt_accessories: promptDraft.prompt_accessories,
+          prompt_scene: promptDraft.prompt_scene,
+          suitable_scenes: sceneDraft,
+          suitable_seasons: seasonDraft,
+        }),
+      });
+      const data = await response.json();
+      if (!data.data) throw new Error(data.error || '保存失败');
+
+      setFeeds((prev) => prev.map((f) => (f.id === currentFeedForPrompt.id ? (data.data as Feed) : f)));
+      setCurrentFeedForPrompt(data.data as Feed);
+      setToast({ message: '保存成功', type: 'success' });
+      setShowPromptModal(false);
+    } catch (error: any) {
+      setToast({ message: `保存失败: ${error.message}`, type: 'error' });
+    }
+  };
+
+  const handleAnalyzePrompt = async () => {
+    if (!currentFeedForPrompt) return;
+    setIsAnalyzing(true);
+    try {
+      const response = await fetch('/api/feeds/analyze', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ feedId: currentFeedForPrompt.id, force: analyzeForce }),
+      });
+      const data = await response.json();
+      if (!data.data) throw new Error(data.error || '分析失败');
+
+      const updated = data.data as Feed;
+      setFeeds((prev) => prev.map((f) => (f.id === updated.id ? updated : f)));
+      setSelectedStyleTags((prev) => ({
+        ...prev,
+        [updated.id]: parseStyleTagsFromValue(updated.character_style),
+      }));
+      setCurrentFeedForPrompt(updated);
+      setPromptDraft({
+        prompt_top: updated.prompt_top || '',
+        prompt_top1: updated.prompt_top1 || '',
+        prompt_top2: updated.prompt_top2 || '',
+        prompt_bottom: updated.prompt_bottom || '',
+        prompt_shoes: updated.prompt_shoes || '',
+        prompt_accessories: updated.prompt_accessories || '',
+        prompt_scene: updated.prompt_scene || '',
+      });
+      setSceneDraft(Array.isArray(updated.suitable_scenes) ? updated.suitable_scenes.filter(Boolean) : []);
+      setSeasonDraft(Array.isArray(updated.suitable_seasons) ? updated.suitable_seasons.filter(Boolean) : []);
+      setToast({ message: '分析完成', type: 'success' });
+    } catch (error: any) {
+      setToast({ message: `分析失败: ${error.message}`, type: 'error' });
+    } finally {
+      setIsAnalyzing(false);
+    }
+  };
+
+  const isFeedAnalyzed = (feed: Feed) =>
+    Boolean(
+      feed.ai_analyzed_at ||
+        feed.prompt_top ||
+        feed.prompt_top1 ||
+        feed.prompt_top2 ||
+        feed.prompt_bottom ||
+        feed.prompt_shoes ||
+        feed.prompt_accessories ||
+        feed.prompt_scene
+    );
+
+  const openBatchAnalyzeModal = (category: FeedsCategory) => {
+    setBatchCategory(category);
+    setBatchForce(false);
+    setBatchStarted(false);
+    setBatchPaused(false);
+    setBatchTotal(0);
+    setBatchDone(0);
+    setBatchSuccess(0);
+    setBatchRunning(0);
+    setBatchFailed([]);
+
+    batchQueueRef.current = [];
+    batchRunningRef.current = 0;
+    batchPausedRef.current = false;
+    batchActiveRef.current = false;
+
+    setShowBatchAnalyzeModal(true);
+  };
+
+  const analyzeOneFeed = async (feedId: string, force: boolean) => {
+    const resp = await fetch('/api/feeds/analyze', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ feedId, force }),
+    });
+    const data = await resp.json();
+    if (!data?.data) throw new Error(data?.error || `分析失败: HTTP ${resp.status}`);
+    return data.data as Feed;
+  };
+
+  const pumpBatchQueue = useCallback(() => {
+    if (!batchActiveRef.current) return;
+    if (batchPausedRef.current) return;
+
+    while (batchRunningRef.current < batchConcurrency && batchQueueRef.current.length > 0) {
+      const id = batchQueueRef.current.shift() as string;
+      batchRunningRef.current += 1;
+      setBatchRunning((v) => v + 1);
+
+      void (async () => {
+        try {
+          const updated = await analyzeOneFeed(id, batchForce);
+          setFeeds((prev) => prev.map((f) => (f.id === updated.id ? updated : f)));
+          setSelectedStyleTags((prev) => ({
+            ...prev,
+            [updated.id]: parseStyleTagsFromValue(updated.character_style),
+          }));
+          setBatchSuccess((v) => v + 1);
+        } catch (e: any) {
+          const message = e?.message ? String(e.message) : '未知错误';
+          setBatchFailed((prev) => [...prev, { id, error: message }]);
+        } finally {
+          batchRunningRef.current -= 1;
+          setBatchRunning((v) => Math.max(0, v - 1));
+          setBatchDone((v) => v + 1);
+
+          if (batchActiveRef.current && !batchPausedRef.current) {
+            pumpBatchQueue();
+          }
+        }
+      })();
+    }
+  }, [batchForce, batchConcurrency]);
+
+  const startBatchAnalyze = () => {
+    if (!batchCategory) return;
+
+    const currentCategoryFeeds = feeds.filter((f) => f.category_id === batchCategory.id);
+    const targets = currentCategoryFeeds.filter((f) => !isFeedAnalyzed(f)).map((f) => f.id);
+
+    if (targets.length === 0) {
+      setToast({ message: '当前分类下没有需要分析的图片', type: 'success' });
+      return;
+    }
+
+    batchQueueRef.current = [...targets];
+    batchRunningRef.current = 0;
+    batchPausedRef.current = false;
+    batchActiveRef.current = true;
+
+    setBatchFailed([]);
+    setBatchStarted(true);
+    setBatchPaused(false);
+    setBatchTotal(targets.length);
+    setBatchDone(0);
+    setBatchSuccess(0);
+    setBatchRunning(0);
+
+    pumpBatchQueue();
+  };
+
+  const pauseBatchAnalyze = () => {
+    batchPausedRef.current = true;
+    setBatchPaused(true);
+  };
+
+  const resumeBatchAnalyze = () => {
+    if (!batchActiveRef.current) return;
+    batchPausedRef.current = false;
+    setBatchPaused(false);
+    pumpBatchQueue();
+  };
+
+  const retryBatchFailed = () => {
+    if (!batchCategory) return;
+    const ids = batchFailed.map((x) => x.id);
+    if (ids.length === 0) return;
+
+    const idSet = new Set(ids);
+    const stillNeeded = feeds.filter((f) => idSet.has(f.id) && !isFeedAnalyzed(f)).map((f) => f.id);
+    if (stillNeeded.length === 0) {
+      setToast({ message: '失败项已无需重试', type: 'success' });
+      setBatchFailed([]);
+      return;
+    }
+
+    batchQueueRef.current = [...stillNeeded, ...batchQueueRef.current];
+    setBatchTotal((t) => t + stillNeeded.length);
+    setBatchFailed([]);
+
+    if (!batchActiveRef.current) batchActiveRef.current = true;
+    if (batchPausedRef.current) return;
+    pumpBatchQueue();
+  };
+
+  const stopBatchAnalyze = () => {
+    batchActiveRef.current = false;
+    batchPausedRef.current = false;
+    batchQueueRef.current = [];
+    batchRunningRef.current = 0;
+    setBatchPaused(false);
+    setBatchRunning(0);
+  };
+
+  const batchCompleted = batchStarted && batchTotal > 0 && batchDone >= batchTotal && batchRunning === 0;
   
   return (
     <div className="p-6 bg-gradient-to-b from-gray-900 to-gray-800 min-h-screen">
@@ -1255,25 +1590,53 @@ export default function FeedsPage() {
                     <h2 className="text-lg font-semibold text-white">{category.feed_name}</h2>
                     <span className="px-2 py-0.5 bg-gray-700 text-gray-300 text-xs rounded-full">{categoryFeeds.length} 个图片</span>
                   </div>
-                  <div className="flex gap-3 items-center">
-                    <button 
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleToggleCategoryStatus(category);
-                      }}
-                      className="focus:outline-none"
-                    >
-                      <Switch 
-                        checked={category.scene_status} 
-                        onChange={(checked) => {
-                          handleToggleCategoryStatus(category);
-                        }}
-                      />
-                    </button>
-                    <button 
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setEditingCategory(category);
+			                  <div className="flex gap-3 items-center">
+			                    <div
+			                      onClick={(e) => e.stopPropagation()}
+			                      className="focus:outline-none"
+			                    >
+			                      <Switch
+			                        checked={category.scene_status}
+			                        onChange={() => {
+			                          handleToggleCategoryStatus(category);
+			                        }}
+			                      />
+			                    </div>
+                        {(sortIssuesByCategory[category.id]?.hasDuplicates || sortIssuesByCategory[category.id]?.hasInvalid) && (
+                          <>
+                            <span
+                              onClick={(e) => e.stopPropagation()}
+                              className="px-2 py-0.5 bg-amber-900/40 text-amber-300 text-xs rounded-full border border-amber-800"
+                              title="该分类下存在重复或缺失/非法的排序号"
+                            >
+                              排序异常
+                            </span>
+                            <button
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleFixSortNumbers(category.id);
+                              }}
+                              disabled={isFixingSortNumbers}
+                              className={`text-amber-300 hover:text-amber-200 transition-colors text-sm font-medium ${isFixingSortNumbers ? 'opacity-50 cursor-not-allowed' : ''}`}
+                              title="将该分类下的图片排序号修复为从 1 开始的连续唯一值"
+                            >
+                              {isFixingSortNumbers ? '修复中...' : '修复排序号'}
+                            </button>
+                          </>
+                        )}
+		                    <button
+		                      onClick={(e) => {
+		                        e.stopPropagation();
+		                        openBatchAnalyzeModal(category);
+		                      }}
+	                      className="text-cyan-400 hover:text-cyan-300 transition-colors text-sm font-medium"
+	                    >
+	                      批量AI分析
+	                    </button>
+	                    <button 
+	                      onClick={(e) => {
+	                        e.stopPropagation();
+	                        setEditingCategory(category);
                         setEditingCategoryName(category.feed_name);
                         setShowEditCategoryModal(true);
                       }}
@@ -1529,16 +1892,42 @@ export default function FeedsPage() {
                             
                             {/* 上架状态 */}
                             <td className="px-2 py-2 whitespace-nowrap">
-                              <button 
-                                onClick={() => handleToggleFeedStatus(feed)}
-                                className={`px-3 py-1.5 rounded-full text-xs font-medium transition-all ${feed.status ? 'bg-green-800 text-green-200 hover:bg-green-700' : 'bg-gray-700 text-gray-300 hover:bg-gray-600'}`}
-                              >
-                                {feed.status ? '已上架' : '未上架'}
-                              </button>
+                              <div className="flex items-center gap-2">
+                                <button 
+                                  onClick={() => handleToggleFeedStatus(feed)}
+                                  className={`px-3 py-1.5 rounded-full text-xs font-medium transition-all ${feed.status ? 'bg-green-800 text-green-200 hover:bg-green-700' : 'bg-gray-700 text-gray-300 hover:bg-gray-600'}`}
+                                >
+                                  {feed.status ? '已上架' : '未上架'}
+                                </button>
+                                {(feed.ai_analyzed_at ||
+                                  feed.prompt_top ||
+                                  feed.prompt_top1 ||
+                                  feed.prompt_top2 ||
+                                  feed.prompt_bottom ||
+                                  feed.prompt_shoes ||
+                                  feed.prompt_accessories ||
+                                  feed.prompt_scene) && (
+                                  <span
+                                    title={feed.ai_analyzed_at ? `分析时间: ${feed.ai_analyzed_at}` : '已填写提示词'}
+                                    className="px-2 py-1 rounded-full text-xs font-semibold bg-blue-900/60 text-blue-200 border border-blue-700"
+                                  >
+                                    已分析
+                                  </span>
+                                )}
+                              </div>
                             </td>
                             
                             {/* 操作 */}
                             <td className="px-2 py-2 whitespace-nowrap">
+                              <button
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  openPromptModal(feed);
+                                }}
+                                className="text-blue-400 hover:text-blue-300 transition-colors text-sm font-medium mr-3"
+                              >
+                                提示词
+                              </button>
                               <button 
                                 onClick={() => handleDeleteFeed(feed)}
                                 className="text-red-400 hover:text-red-300 transition-colors text-sm font-medium"
@@ -1638,6 +2027,289 @@ export default function FeedsPage() {
           </div>
         </div>
       )}
+
+      {/* 提示词/季节模态框 */}
+	      {showPromptModal && currentFeedForPrompt && (
+	        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+	          <div className="bg-gray-800/95 text-white rounded-xl p-6 w-full max-w-2xl border border-gray-700 shadow-2xl max-h-[calc(100vh-2rem)] overflow-y-auto overscroll-contain">
+	            <div className="flex items-start justify-between gap-4 mb-4">
+	              <div>
+	                <h3 className="text-lg font-semibold text-white">提示词与季节</h3>
+                <div className="text-xs text-gray-400 mt-1">
+                  {currentFeedForPrompt.ai_analyzed_at ? `上次分析: ${currentFeedForPrompt.ai_analyzed_at}` : '未分析'}
+                </div>
+              </div>
+              <button
+                onClick={() => setShowPromptModal(false)}
+                className="text-gray-400 hover:text-gray-200 transition-colors"
+              >
+                关闭
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3">
+              <div>
+                <label className="block text-sm font-medium text-gray-300 mb-1">上装总述（完整句）</label>
+                <textarea
+                  value={promptDraft.prompt_top}
+                  onChange={(e) => setPromptDraft((p) => ({ ...p, prompt_top: e.target.value }))}
+                  className="w-full border border-gray-700 bg-gray-900 text-white p-2.5 rounded-md placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all min-h-[70px]"
+                  placeholder="上半身穿搭总述，兼容旧字段"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-300 mb-1">外套（完整句）</label>
+                <textarea
+                  value={promptDraft.prompt_top1}
+                  onChange={(e) => setPromptDraft((p) => ({ ...p, prompt_top1: e.target.value }))}
+                  className="w-full border border-gray-700 bg-gray-900 text-white p-2.5 rounded-md placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all min-h-[70px]"
+                  placeholder="穿在最外层、承担轮廓和覆盖作用的上半身单品；没有则留空"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-300 mb-1">内搭（完整句）</label>
+                <textarea
+                  value={promptDraft.prompt_top2}
+                  onChange={(e) => setPromptDraft((p) => ({ ...p, prompt_top2: e.target.value }))}
+                  className="w-full border border-gray-700 bg-gray-900 text-white p-2.5 rounded-md placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all min-h-[70px]"
+                  placeholder="穿在外套里面或单独作为贴身/主上装的单品；没有则留空"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-300 mb-1">下装（完整句）</label>
+                <textarea
+                  value={promptDraft.prompt_bottom}
+                  onChange={(e) => setPromptDraft((p) => ({ ...p, prompt_bottom: e.target.value }))}
+                  className="w-full border border-gray-700 bg-gray-900 text-white p-2.5 rounded-md placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all min-h-[70px]"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-300 mb-1">鞋子（完整句）</label>
+                <textarea
+                  value={promptDraft.prompt_shoes}
+                  onChange={(e) => setPromptDraft((p) => ({ ...p, prompt_shoes: e.target.value }))}
+                  className="w-full border border-gray-700 bg-gray-900 text-white p-2.5 rounded-md placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all min-h-[70px]"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-300 mb-1">配饰（完整句）</label>
+                <textarea
+                  value={promptDraft.prompt_accessories}
+                  onChange={(e) => setPromptDraft((p) => ({ ...p, prompt_accessories: e.target.value }))}
+                  className="w-full border border-gray-700 bg-gray-900 text-white p-2.5 rounded-md placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all min-h-[70px]"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-gray-300 mb-1">场景（完整句）</label>
+                <textarea
+                  value={promptDraft.prompt_scene}
+                  onChange={(e) => setPromptDraft((p) => ({ ...p, prompt_scene: e.target.value }))}
+                  className="w-full border border-gray-700 bg-gray-900 text-white p-2.5 rounded-md placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition-all min-h-[70px]"
+                />
+              </div>
+
+	              <div>
+	                <label className="block text-sm font-medium text-gray-300 mb-2">适合场景（可多选）</label>
+	                <div className="flex flex-wrap gap-3">
+	                  {sceneOptions.map((s) => {
+	                    const checked = sceneDraft.includes(s);
+	                    return (
+	                      <label key={s} className="inline-flex items-center gap-2 text-sm text-gray-200">
+	                        <input
+	                          type="checkbox"
+	                          checked={checked}
+	                          onChange={() => {
+	                            setSceneDraft((prev) => (checked ? prev.filter((x) => x !== s) : [...prev, s]));
+	                          }}
+	                          className="h-4 w-4 accent-blue-500"
+	                        />
+	                        {s}
+	                      </label>
+	                    );
+	                  })}
+	                </div>
+	              </div>
+
+	              <div>
+	                <label className="block text-sm font-medium text-gray-300 mb-2">适合季节（可多选）</label>
+	                <div className="flex flex-wrap gap-3">
+	                  {seasonOptions.map((s) => {
+                    const checked = seasonDraft.includes(s);
+                    return (
+                      <label key={s} className="inline-flex items-center gap-2 text-sm text-gray-200">
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => {
+                            setSeasonDraft((prev) => (checked ? prev.filter((x) => x !== s) : [...prev, s]));
+                          }}
+                          className="h-4 w-4 accent-blue-500"
+                        />
+                        {s}
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2 mt-1">
+                <input
+                  id="analyze-force"
+                  type="checkbox"
+                  checked={analyzeForce}
+                  onChange={(e) => setAnalyzeForce(e.target.checked)}
+                  className="h-4 w-4 accent-blue-500"
+                />
+                <label htmlFor="analyze-force" className="text-sm text-gray-300">
+                  分析时覆盖已填写字段
+                </label>
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-3 pt-5">
+              <button
+                onClick={handleAnalyzePrompt}
+                disabled={isAnalyzing}
+                className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-500 disabled:opacity-60 transition-colors shadow-md"
+              >
+                {isAnalyzing ? '分析中...' : 'AI 分析'}
+              </button>
+              <button
+                onClick={handleSavePrompt}
+                className="px-4 py-2 bg-green-600 text-white rounded-md hover:bg-green-500 transition-colors shadow-md"
+              >
+                保存
+              </button>
+            </div>
+	          </div>
+	        </div>
+	      )}
+
+	      {/* 批量AI分析模态框（仅当前分类） */}
+	      {showBatchAnalyzeModal && batchCategory && (
+	        <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+	          <div className="bg-gray-800/95 text-white rounded-xl p-6 w-full max-w-lg border border-gray-700 shadow-2xl max-h-[calc(100vh-2rem)] overflow-y-auto overscroll-contain">
+              {(() => {
+                const completed = batchCompleted;
+                const statusText = completed ? '已完成' : batchPaused ? '已暂停' : batchStarted ? '进行中' : '未开始';
+                const statusClass = completed
+                  ? 'bg-green-900/60 text-green-200 border-green-700'
+                  : batchPaused
+                    ? 'bg-amber-900/60 text-amber-200 border-amber-700'
+                    : batchStarted
+                      ? 'bg-blue-900/60 text-blue-200 border-blue-700'
+                      : 'bg-gray-900/60 text-gray-200 border-gray-700';
+                return (
+                  <div className="flex items-center justify-between mb-4">
+                    <div className="text-sm text-gray-200">
+                      进度：{batchDone}/{batchTotal}，成功 {batchSuccess}，失败 {batchFailed.length}
+                    </div>
+                    <span className={`px-2 py-1 rounded-full text-xs font-semibold border ${statusClass}`}>{statusText}</span>
+                  </div>
+                );
+              })()}
+
+	            <div className="flex items-start justify-between gap-4 mb-4">
+	              <div>
+	                <h3 className="text-lg font-semibold text-white">批量AI分析</h3>
+	                <div className="text-xs text-gray-400 mt-1">当前分类：{batchCategory.feed_name}</div>
+	              </div>
+	              <button
+	                onClick={() => {
+	                  stopBatchAnalyze();
+	                  setShowBatchAnalyzeModal(false);
+	                }}
+	                className="text-gray-400 hover:text-gray-200 transition-colors"
+	              >
+	                关闭
+	              </button>
+	            </div>
+
+	            <div className="space-y-3">
+
+	              <div className="flex items-center gap-2">
+	                <input
+	                  id="batch-force"
+	                  type="checkbox"
+	                  checked={batchForce}
+	                  onChange={(e) => setBatchForce(e.target.checked)}
+	                  className="h-4 w-4 accent-blue-500"
+	                  disabled={batchStarted && !batchPaused}
+	                />
+	                <label htmlFor="batch-force" className="text-sm text-gray-300">
+	                  分析时覆盖已填写字段
+	                </label>
+	              </div>
+
+	              <div className="text-xs text-gray-400">
+	                并发数：{batchConcurrency}（自动跳过已分析图片）
+	              </div>
+
+	              {batchFailed.length > 0 && (
+	                <div className="bg-gray-900/60 border border-gray-700 rounded-md p-3 max-h-40 overflow-auto">
+	                  <div className="text-sm font-semibold text-red-300 mb-2">失败列表（最多展示前20条）</div>
+	                  {batchFailed.slice(0, 20).map((f) => (
+	                    <div key={f.id} className="text-xs text-gray-300">
+	                      {f.id}: {f.error}
+	                    </div>
+	                  ))}
+	                </div>
+	              )}
+	            </div>
+
+	            <div className="flex justify-end gap-3 pt-5">
+	              {batchCompleted ? (
+	                <>
+	                  <button
+	                    onClick={() => {
+	                      stopBatchAnalyze();
+	                      setShowBatchAnalyzeModal(false);
+	                    }}
+	                    className="px-4 py-2 bg-green-600 text-white rounded-md hover:bg-green-500 transition-colors shadow-md"
+	                  >
+	                    完成
+	                  </button>
+	                  <button
+	                    disabled
+	                    className="px-4 py-2 bg-gray-700 text-white rounded-md opacity-60 shadow-md"
+	                  >
+	                    暂停
+	                  </button>
+	                </>
+	              ) : !batchStarted ? (
+	                <button
+	                  onClick={startBatchAnalyze}
+	                  className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-500 transition-colors shadow-md"
+	                >
+	                  开始
+	                </button>
+	              ) : batchPaused ? (
+	                <button
+	                  onClick={resumeBatchAnalyze}
+	                  className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-500 transition-colors shadow-md"
+	                >
+	                  继续
+	                </button>
+	              ) : (
+	                <button
+	                  onClick={pauseBatchAnalyze}
+	                  className="px-4 py-2 bg-gray-700 text-white rounded-md hover:bg-gray-600 transition-colors shadow-md"
+	                >
+	                  暂停
+	                </button>
+	              )}
+
+	              <button
+	                onClick={retryBatchFailed}
+	                disabled={batchFailed.length === 0 || (batchStarted && !batchPaused && batchRunning > 0)}
+	                className="px-4 py-2 bg-amber-600 text-white rounded-md hover:bg-amber-500 disabled:opacity-60 transition-colors shadow-md"
+	              >
+	                补试
+	              </button>
+	            </div>
+	          </div>
+	        </div>
+	      )}
       
       {/* 图片上传模态框 */}
       {showUploadModal && (

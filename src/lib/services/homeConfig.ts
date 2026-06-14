@@ -178,7 +178,7 @@ export const saveHomeConfig = async (payload: HomeConfig, userId: string) => {
   if (!configId && !cfgErr) {
     const { data: created, error: createCfgErr } = await supabase
       .from('home_configs')
-      .insert({ user_id: userId })
+      .insert({ user_id: userId, name: 'default' })
       .select('id')
       .maybeSingle();
     if (createCfgErr) throw new Error(`创建配置主表失败: ${createCfgErr.message}`);
@@ -321,14 +321,14 @@ export const applyVersionToConfig = async (versionId: string, userId: string) =>
 
   const structured: HomeConfig | undefined = hasStructured
     ? {
-        hero: (row.hero as HomeConfig['hero']) || { backgroundImage: '', titles: [], description: '', chips: [], chipText: '', buttonText: '', buttonLink: '' },
-        photoWall: (row.photo_wall as { slides: HomeConfig['photoWall']['slides'] }) || { slides: [] },
-        brands: (row.brands as { items: HomeConfig['brands']['items'] }) || { items: [] },
-        curators: (row.curators as { buttons: HomeConfig['curators']['buttons'] }) || { buttons: [] },
-        students: (row.students as { items: HomeConfig['students']['items'] }) || { items: [] },
-        breakCycle: (row.break_cycle as { items: NonNullable<HomeConfig['breakCycle']>['items'] }) || { items: [] },
-        designedFor: (row.designed_for as { items: NonNullable<HomeConfig['designedFor']>['items'] }) || { items: [] },
-      }
+      hero: (row.hero as HomeConfig['hero']) || { backgroundImage: '', titles: [], description: '', chips: [], chipText: '', buttonText: '', buttonLink: '' },
+      photoWall: (row.photo_wall as { slides: HomeConfig['photoWall']['slides'] }) || { slides: [] },
+      brands: (row.brands as { items: HomeConfig['brands']['items'] }) || { items: [] },
+      curators: (row.curators as { buttons: HomeConfig['curators']['buttons'] }) || { buttons: [] },
+      students: (row.students as { items: HomeConfig['students']['items'] }) || { items: [] },
+      breakCycle: (row.break_cycle as { items: NonNullable<HomeConfig['breakCycle']>['items'] }) || { items: [] },
+      designedFor: (row.designed_for as { items: NonNullable<HomeConfig['designedFor']>['items'] }) || { items: [] },
+    }
     : undefined;
   const legacy = (row.data ?? row.config) as HomeConfig | undefined;
   const payload = ensureDefaults(structured || legacy || ({} as HomeConfig));
@@ -388,7 +388,7 @@ export const createConfigVersion = async (userId: string, payload: HomeConfig, n
   if (!configId && !cfgErr) {
     const { data: created, error: createCfgErr } = await supabase
       .from('home_configs')
-      .insert({ user_id: userId })
+      .insert({ user_id: userId, name: 'default' })
       .select('id')
       .maybeSingle();
     if (createCfgErr) console.warn('[HOME CONFIG] create home_configs failed', createCfgErr.message);

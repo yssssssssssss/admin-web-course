@@ -90,10 +90,13 @@ export async function GET(request: Request, { params }: { params: Promise<{ cour
       return NextResponse.json({ error: '查询章节失败' }, { status: 500 });
     }
     
-    // 将章节分类信息合并到章节数据中
+    // 将章节分类信息预构建索引，避免 O(n*m) 查找
+    const categoryById = new Map(
+      (categoryData || []).map((category) => [category.id, category])
+    );
+
     const chaptersWithCategory = chaptersData.map(chapter => {
-      // 找到对应的章节分类
-      const category = categoryData.find(cat => cat.id === chapter.category_id);
+      const category = categoryById.get(chapter.category_id);
       return {
         ...chapter,
         chapters_category: category?.chapters_category || '',

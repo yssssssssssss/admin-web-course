@@ -18,9 +18,7 @@ export type StudentItem = {
   id: string;
   avatar: string;
   name: string;
-  title?: string;
   remark: string;
-  images?: string[];
   caseId?: string;
 };
 

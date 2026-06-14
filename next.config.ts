@@ -7,10 +7,6 @@ import type { NextConfig } from "next";
  * 特别是在不同环境下的构建过程中
  */
 
-// 获取COS配置（兼容 TENCENT_ 前缀和直接前缀）
-const bucket = (process.env.TENCENT_COS_BUCKET || process.env.COS_BUCKET || '').trim();
-const region = (process.env.TENCENT_COS_REGION || process.env.COS_REGION || '').trim();
-
 // 显式添加已知的COS域名
 const allowedHostnames: string[] = [
   '2.z.wiki', // 用户头像域名
@@ -22,6 +18,10 @@ const allowedHostnames: string[] = [
 const nextConfig: NextConfig = {
   // 性能优化配置
   reactStrictMode: true,
+
+  turbopack: {
+    root: process.cwd(),
+  },
 
   // 启用静态生成和增量静态再生
   staticPageGenerationTimeout: 60,

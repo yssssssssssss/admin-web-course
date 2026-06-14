@@ -16,6 +16,23 @@ type CreateVideoPayload = {
   chapterNumber?: number
 }
 
+async function getNextCourseSortNumber(supabase: ReturnType<typeof getSupabaseServiceClient>, userId: string) {
+  const { data, error } = await supabase
+    .from('courses')
+    .select('sort_number')
+    .eq('user_id', userId)
+    .order('sort_number', { ascending: false, nullsFirst: false })
+    .limit(1)
+    .maybeSingle()
+
+  if (error) {
+    console.error('查询课程最大排序值失败:', error)
+    return 1
+  }
+
+  return (data?.sort_number || 0) + 1
+}
+
 export async function POST(request: Request) {
   const session = await getSessionUser()
   if (!session) {
@@ -28,7 +45,7 @@ export async function POST(request: Request) {
   }
 
   const supabase = getSupabaseServiceClient()
-  const id = (typeof crypto !== 'undefined' && 'randomUUID' in crypto) ? crypto.randomUUID() : `${Date.now()}-${Math.random()}`
+  const nextSortNumber = await getNextCourseSortNumber(supabase, session.userId)
   // 首次尝试：仅插入核心字段，避免因表结构差异报错
   let { data, error } = await supabase
     .from('courses')
@@ -38,6 +55,7 @@ export async function POST(request: Request) {
       cover_image: body.coverImage ?? '',
       created_at: new Date().toISOString(),
       user_id: session.userId,
+      sort_number: nextSortNumber,
     })
     .select('*')
     .single()
@@ -51,6 +69,7 @@ export async function POST(request: Request) {
         cover_image: body.coverImage ?? '',
         created_at: new Date().toISOString(),
         user_id: session.userId,
+        sort_number: nextSortNumber,
       })
       .select('*')
       .single()
@@ -68,6 +87,7 @@ export async function POST(request: Request) {
         cover_image: body.coverImage ?? '',
         created_at: new Date().toISOString(),
         owner_id: session.userId,
+        sort_number: nextSortNumber,
       })
       .select('*')
       .single()

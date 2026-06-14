@@ -43,6 +43,8 @@ export const CoursePreviewModal: React.FC<CoursePreviewModalProps> = ({
   courseCover,
   chapters
 }) => {
+  const isRemoteCourseCover = /^https?:\/\//.test(courseCover);
+
   // 计算总课程数量
   const totalVideos = chapters.reduce((count, chapter) => count + (chapter.videos?.length || 0), 0);
 
@@ -197,6 +199,7 @@ export const CoursePreviewModal: React.FC<CoursePreviewModalProps> = ({
                   alt={courseTitle} 
                   fill 
                   className="object-cover opacity-100"
+                  unoptimized={isRemoteCourseCover}
                 />
               </div>
             ) : (

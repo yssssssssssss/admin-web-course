@@ -4,11 +4,19 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { WeChatLoginForm } from "./WeChatLoginForm";
 
-type LoginTab = 'wechat-app1' | 'wechat-app2' | 'password';
+interface MiniAppInfo {
+  id: string;
+  name: string;
+}
 
-export function LoginForm() {
+interface LoginFormProps {
+  miniApps: MiniAppInfo[];
+}
+
+export function LoginForm({ miniApps }: LoginFormProps) {
   const router = useRouter();
-  const [activeTab, setActiveTab] = useState<LoginTab>('wechat-app1'); // 默认显示小程序1登录
+  // 默认不预选小程序，避免进入页面立即渲染二维码
+  const [activeTab, setActiveTab] = useState<string>(miniApps.length === 0 ? 'password' : '');
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -42,61 +50,55 @@ export function LoginForm() {
   return (
     <div className="space-y-6">
       {/* 登录方式切换标签 */}
-      <div className="flex flex-col sm:flex-row rounded-xl bg-gray-800/50 p-1 gap-1">
-        <button
-          type="button"
-          onClick={() => setActiveTab('wechat-app1')}
-          className={`flex-1 py-2.5 px-3 rounded-lg text-sm font-medium transition-all duration-200 ${activeTab === 'wechat-app1'
-              ? 'bg-green-600 text-white shadow-lg'
-              : 'text-gray-400 hover:text-white'
-            }`}
-        >
-          <span className="flex items-center justify-center gap-2">
-            <svg className="w-5 h-5" viewBox="0 0 24 24" fill="currentColor">
-              <path d="M8.691 2.188C3.891 2.188 0 5.476 0 9.53c0 2.212 1.17 4.203 3.002 5.55a.59.59 0 0 1 .213.665l-.39 1.48c-.019.07-.048.141-.048.213 0 .163.13.295.29.295a.326.326 0 0 0 .167-.054l1.903-1.114a.864.864 0 0 1 .717-.098 10.16 10.16 0 0 0 2.837.403c.276 0 .543-.027.811-.05-.857-2.578.157-4.972 1.932-6.446 1.703-1.415 3.882-1.98 5.853-1.838-.576-3.583-4.196-6.348-8.596-6.348zM12.503 16.752a8.137 8.137 0 0 1-2.953-.544.59.59 0 0 0-.163-.024.59.59 0 0 0-.292.08l-1.618.944c-.048.026-.097.047-.15.047-.145 0-.26-.117-.26-.263 0-.068.027-.133.051-.196l.264-.792a.77.77 0 0 0 .048-.26.59.59 0 0 0-.235-.472C5.624 14.088 4.5 12.348 4.5 10.378c0-3.246 3.294-5.879 7.36-5.879s7.36 2.633 7.36 5.879c0 3.245-3.293 5.878-7.36 5.878z" />
-            </svg>
-            <span className="hidden sm:inline">可为</span>
-            <span className="sm:hidden">小程序1</span>
-          </span>
-        </button>
-        <button
-          type="button"
-          onClick={() => setActiveTab('wechat-app2')}
-          className={`flex-1 py-2.5 px-3 rounded-lg text-sm font-medium transition-all duration-200 ${activeTab === 'wechat-app2'
-              ? 'bg-purple-600 text-white shadow-lg'
-              : 'text-gray-400 hover:text-white'
-            }`}
-        >
-          <span className="flex items-center justify-center gap-2">
-            <svg className="w-5 h-5" viewBox="0 0 24 24" fill="currentColor">
-              <path d="M8.691 2.188C3.891 2.188 0 5.476 0 9.53c0 2.212 1.17 4.203 3.002 5.55a.59.59 0 0 1 .213.665l-.39 1.48c-.019.07-.048.141-.048.213 0 .163.13.295.29.295a.326.326 0 0 0 .167-.054l1.903-1.114a.864.864 0 0 1 .717-.098 10.16 10.16 0 0 0 2.837.403c.276 0 .543-.027.811-.05-.857-2.578.157-4.972 1.932-6.446 1.703-1.415 3.882-1.98 5.853-1.838-.576-3.583-4.196-6.348-8.596-6.348zM12.503 16.752a8.137 8.137 0 0 1-2.953-.544.59.59 0 0 0-.163-.024.59.59 0 0 0-.292.08l-1.618.944c-.048.026-.097.047-.15.047-.145 0-.26-.117-.26-.263 0-.068.027-.133.051-.196l.264-.792a.77.77 0 0 0 .048-.26.59.59 0 0 0-.235-.472C5.624 14.088 4.5 12.348 4.5 10.378c0-3.246 3.294-5.879 7.36-5.879s7.36 2.633 7.36 5.879c0 3.245-3.293 5.878-7.36 5.878z" />
-            </svg>
-            <span className="hidden sm:inline">不晚时尚</span>
-            <span className="sm:hidden">小程序2</span>
-          </span>
-        </button>
+      <div className="space-y-3">
+        {miniApps.length > 0 && (
+          <div className="space-y-2">
+            <label className="block text-sm font-semibold text-muted">小程序登录</label>
+            <select
+              value={miniApps.some((app) => app.id === activeTab) ? activeTab : ""}
+              onChange={(event) => setActiveTab(event.target.value)}
+              className="w-full rounded-xl border border-gray-700 bg-gray-800/50 px-4 py-3 text-sm text-white focus:border-green-500 focus:outline-none"
+            >
+              <option value="">请选择小程序</option>
+              {miniApps.map((app) => (
+                <option key={app.id} value={app.id}>
+                  {app.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
         <button
           type="button"
           onClick={() => setActiveTab('password')}
-          className={`flex-1 py-2.5 px-3 rounded-lg text-sm font-medium transition-all duration-200 ${activeTab === 'password'
-              ? 'bg-blue-600 text-white shadow-lg'
-              : 'text-gray-400 hover:text-white'
+          className={`w-full rounded-xl py-3 px-4 text-sm font-medium transition-all duration-200 ${activeTab === 'password'
+            ? 'bg-blue-600 text-white shadow-lg'
+            : 'bg-gray-800/50 text-gray-300 hover:text-white hover:bg-gray-700/50 border border-gray-700'
             }`}
         >
-          <span className="flex items-center justify-center gap-2">
-            <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+          <span className="flex items-center justify-center gap-1 sm:gap-2">
+            <svg className="w-4 h-4 sm:w-5 sm:h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
               <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
               <path d="M7 11V7a5 5 0 0 1 10 0v4" />
             </svg>
-            <span className="hidden sm:inline">密码登录</span>
-            <span className="sm:hidden">密码</span>
+            <span className="truncate">密码</span>
           </span>
         </button>
       </div>
 
       {/* 登录内容区域 */}
-      {activeTab === 'wechat-app1' && <WeChatLoginForm appId="app1" />}
-      {activeTab === 'wechat-app2' && <WeChatLoginForm appId="app2" />}
+      {miniApps.map(app => (
+        activeTab === app.id && <WeChatLoginForm key={app.id} appId={app.id} />
+      ))}
+      {!activeTab && miniApps.length > 0 && (
+        <div className="rounded-2xl border border-dashed border-gray-700 bg-gray-800/30 px-6 py-10 text-center">
+          <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-gray-700/60 text-xl">
+            📱
+          </div>
+          <p className="text-sm font-medium text-white">请先选择要登录的小程序</p>
+          <p className="mt-2 text-xs text-gray-400">选中上方小程序名称后，再生成对应的小程序码</p>
+        </div>
+      )}
       {activeTab === 'password' && (
         <form onSubmit={handleSubmit} className="space-y-6">
           <div className="space-y-2">

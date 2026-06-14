@@ -1,0 +1,742 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>可为AI美学</title>
+  <meta name="description" content="&quot;让美学品牌的价值被看见&quot;" />
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #171412;
+      --muted: #77716b;
+      --paper: #f6f0e8;
+      --paper-2: #fffaf4;
+      --line: rgba(23, 20, 18, 0.12);
+      --accent: #b61623;
+      --dark: #111;
+    }
+
+    * { box-sizing: border-box; }
+    html { scroll-behavior: smooth; }
+    body {
+      margin: 0;
+      background: var(--paper);
+      color: var(--ink);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", Arial, sans-serif;
+      letter-spacing: 0;
+    }
+    a { color: inherit; text-decoration: none; }
+    img { display: block; max-width: 100%; }
+    .page {
+      width: min(100%, 760px);
+      margin: 0 auto;
+      background: var(--paper);
+      min-height: 100vh;
+      box-shadow: 0 0 0 1px rgba(0,0,0,0.04), 0 26px 80px rgba(0,0,0,0.14);
+    }
+    .meta-strip {
+      padding: 10px 18px;
+      background: #050505;
+      color: rgba(255,255,255,0.62);
+      font-size: 11px;
+      line-height: 1.55;
+      word-break: break-all;
+    }
+    .hero {
+      min-height: 88vh;
+      position: relative;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-end;
+      padding: 26px 24px 58px;
+      background: #111 url("https://2.z.wiki/autoupload/P9fMWrEzi18lXM6qMBFMfSfNcKcqEnRmcljopnyJoMs/20260321/oR6L/1280X1920/img_1774054952986.jpg") center top / cover no-repeat;
+      color: #fff;
+    }
+    .hero::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background:
+        linear-gradient(180deg, rgba(0,0,0,0.16) 0%, rgba(0,0,0,0.34) 42%, rgba(0,0,0,0.78) 100%),
+        radial-gradient(circle at 18% 12%, rgba(255,255,255,0.14), transparent 24%);
+    }
+    .hero-topline,
+    .hero-content { position: relative; z-index: 1; }
+    .hero-topline {
+      position: absolute;
+      top: 34px;
+      left: 24px;
+      right: 24px;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      color: rgba(255,255,255,0.82);
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+    }
+    .hero-topline::before {
+      content: "";
+      width: 42px;
+      height: 2px;
+      background: var(--accent);
+      flex: 0 0 auto;
+    }
+    .hero-title {
+      display: block;
+      margin: 0;
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: clamp(42px, 11vw, 78px);
+      line-height: 0.96;
+      font-weight: 700;
+      text-transform: uppercase;
+      overflow-wrap: anywhere;
+    }
+    .hero-desc-row {
+      margin-top: 24px;
+      display: grid;
+      grid-template-columns: 38px 1fr;
+      gap: 14px;
+      align-items: start;
+      max-width: 560px;
+    }
+    .hero-desc-row::before {
+      content: "";
+      height: 1px;
+      background: rgba(255,255,255,0.62);
+      margin-top: 10px;
+    }
+    .hero-desc {
+      margin: 0;
+      color: rgba(255,255,255,0.88);
+      font-size: 15px;
+      line-height: 1.8;
+      white-space: pre-line;
+    }
+    .chips {
+      margin-top: 18px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .chip {
+      padding: 7px 10px;
+      border: 1px solid rgba(255,255,255,0.28);
+      background: rgba(0,0,0,0.22);
+      color: rgba(255,255,255,0.9);
+      font-size: 12px;
+      border-radius: 999px;
+    }
+    section {
+      padding: 44px 20px;
+      border-top: 1px solid rgba(23, 20, 18, 0.08);
+    }
+    .module-head {
+      margin-bottom: 22px;
+      display: grid;
+      gap: 3px;
+    }
+    .eyebrow {
+      color: var(--accent);
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.12em;
+    }
+    h2 {
+      margin: 0;
+      font-size: 25px;
+      line-height: 1.22;
+      font-weight: 800;
+    }
+    .credentials {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 12px;
+    }
+    .credential {
+      min-height: 118px;
+      padding: 18px 16px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      background: var(--paper-2);
+      border: 1px solid var(--line);
+    }
+    .credential-en {
+      font-size: 15px;
+      line-height: 1.22;
+      font-weight: 900;
+      text-transform: uppercase;
+      overflow-wrap: anywhere;
+    }
+    .credential-line {
+      width: 34px;
+      height: 2px;
+      margin: 15px 0 12px;
+      background: var(--accent);
+    }
+    .credential-zh {
+      color: #544c45;
+      font-size: 14px;
+      line-height: 1.45;
+      font-weight: 700;
+    }
+    .students {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+    }
+    .student {
+      padding: 16px 10px;
+      text-align: center;
+      background: rgba(255,255,255,0.48);
+      border: 1px solid var(--line);
+    }
+    .student-avatar {
+      width: 76px;
+      height: 76px;
+      object-fit: cover;
+      border-radius: 50%;
+      margin: 0 auto 10px;
+      border: 3px solid var(--paper-2);
+      box-shadow: 0 0 0 1px rgba(0,0,0,0.1);
+    }
+    .student-name {
+      font-size: 14px;
+      font-weight: 800;
+      line-height: 1.35;
+      overflow-wrap: anywhere;
+    }
+    .student-remark {
+      margin-top: 5px;
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.45;
+      display: -webkit-box;
+      -webkit-line-clamp: 3;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+    .stories {
+      display: grid;
+      gap: 18px;
+    }
+    .story {
+      background: var(--paper-2);
+      border: 1px solid var(--line);
+    }
+    .story-cover {
+      aspect-ratio: 4 / 5;
+      background: #ddd6cd;
+      overflow: hidden;
+    }
+    .story-cover img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+    .story-body {
+      padding: 18px;
+      display: grid;
+      gap: 10px;
+    }
+    .story-title {
+      margin: 0;
+      font-size: 20px;
+      line-height: 1.32;
+      font-weight: 900;
+    }
+    .story-desc {
+      margin: 0;
+      color: #5d564f;
+      font-size: 14px;
+      line-height: 1.75;
+      white-space: pre-line;
+    }
+    .story-link {
+      justify-self: start;
+      margin-top: 2px;
+      padding: 10px 14px;
+      background: var(--dark);
+      color: #fff;
+      border-radius: 0;
+      font-size: 13px;
+      font-weight: 800;
+    }
+    .philosophy {
+      background: #111;
+      color: #fff;
+    }
+    .break-head {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 22px;
+    }
+    .break-x {
+      width: 34px;
+      height: 34px;
+      display: grid;
+      place-items: center;
+      border: 1px solid rgba(255,255,255,0.28);
+      color: var(--accent);
+      font-size: 26px;
+      line-height: 1;
+    }
+    .break-title {
+      font-size: 21px;
+      line-height: 1.2;
+      font-weight: 900;
+      letter-spacing: 0.03em;
+    }
+    .break-list {
+      display: grid;
+      gap: 10px;
+      margin-bottom: 36px;
+    }
+    .break-item {
+      padding: 15px 0;
+      border-bottom: 1px solid rgba(255,255,255,0.16);
+    }
+    .break-en {
+      display: block;
+      font-size: 18px;
+      line-height: 1.25;
+      font-weight: 900;
+    }
+    .break-zh {
+      display: block;
+      margin-top: 5px;
+      color: rgba(255,255,255,0.66);
+      font-size: 13px;
+      line-height: 1.5;
+    }
+    .designed-title {
+      display: block;
+      margin-bottom: 17px;
+      color: rgba(255,255,255,0.74);
+      font-size: 13px;
+      line-height: 1.45;
+      font-weight: 800;
+    }
+    .designed-list {
+      display: grid;
+      gap: 12px;
+    }
+    .designed-item {
+      padding: 14px;
+      border: 1px solid rgba(255,255,255,0.15);
+      background: rgba(255,255,255,0.045);
+    }
+    .designed-main {
+      font-size: 17px;
+      line-height: 1.35;
+      font-weight: 900;
+    }
+    .designed-extra {
+      margin-top: 7px;
+      color: rgba(255,255,255,0.66);
+      font-size: 13px;
+      line-height: 1.65;
+    }
+    .quote {
+      margin: 28px 0 0;
+      color: rgba(255,255,255,0.62);
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: 17px;
+      line-height: 1.45;
+    }
+    .connect {
+      background: #faf7f2;
+    }
+    .connect-title {
+      margin: 0 0 8px;
+      white-space: pre-line;
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: 44px;
+      line-height: 0.96;
+      font-weight: 800;
+    }
+    .connect-subtitle {
+      margin: 0 0 22px;
+      color: var(--muted);
+      font-size: 14px;
+      line-height: 1.6;
+    }
+    .connect-list {
+      display: grid;
+      gap: 10px;
+    }
+    .connect-card {
+      display: grid;
+      grid-template-columns: 42px 1fr auto;
+      align-items: center;
+      gap: 12px;
+      padding: 13px 14px;
+      background: #fff;
+      border: 1px solid var(--line);
+    }
+    .connect-icon {
+      width: 42px;
+      height: 42px;
+      display: grid;
+      place-items: center;
+      border-radius: 50%;
+      background: #111;
+      color: #fff;
+      font-size: 12px;
+      font-weight: 900;
+    }
+    .connect-icon::before { content: "社"; }
+    .platform-weixin { background: #07c160; }
+    .platform-weixin::before { content: "微"; }
+    .platform-xiaohongshu { background: #ff2442; }
+    .platform-xiaohongshu::before { content: "红"; }
+    .platform-shipinhao { background: #111; }
+    .platform-shipinhao::before { content: "视"; }
+    .platform-douyin { background: #111; }
+    .platform-douyin::before { content: "抖"; }
+    .platform-weibo { background: #faad14; color: #111; }
+    .platform-weibo::before { content: "博"; }
+    .connect-name {
+      font-size: 15px;
+      font-weight: 900;
+      line-height: 1.3;
+    }
+    .connect-handle {
+      margin-top: 2px;
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.4;
+      word-break: break-all;
+    }
+    .connect-action {
+      color: var(--accent);
+      font-size: 22px;
+      font-weight: 900;
+    }
+    .empty {
+      padding: 18px;
+      color: var(--muted);
+      border: 1px dashed var(--line);
+      background: rgba(255,255,255,0.36);
+      font-size: 13px;
+      line-height: 1.6;
+    }
+    .image-placeholder {
+      width: 100%;
+      height: 100%;
+      min-height: 180px;
+      display: grid;
+      place-items: center;
+      color: var(--muted);
+      background: #ddd6cd;
+      font-size: 13px;
+    }
+    .footer {
+      padding: 22px 20px 30px;
+      color: rgba(23,20,18,0.5);
+      font-size: 11px;
+      line-height: 1.7;
+      text-align: center;
+    }
+
+    @media (max-width: 520px) {
+      .page { width: 100%; box-shadow: none; }
+      .hero { min-height: 86vh; padding: 24px 20px 52px; }
+      section { padding: 38px 16px; }
+      .credentials { grid-template-columns: 1fr; }
+      .students { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .connect-title { font-size: 38px; }
+    }
+  </style>
+</head>
+<body>
+  <!--
+    Exported landing page
+    appid: wxc25c4b7fee604384
+    ownerId: 2b6f4a28-1234-4d9e-9876-1c1c1a1f8f09
+    shareCode: f584e4ec0bae
+    configId: 047afb53-ce1d-47c7-aaf3-e60f4a74b0e4
+    versionId: 2143e9f7-00db-450a-9939-4b73ce63ba1a
+    versionCreatedAt: 2026-05-17T15:15:22.227946+00:00
+    exportedAt: 2026-06-07T00:03:06.051Z
+  -->
+  <main class="page">
+    <div class="meta-strip">
+      appid: wxc25c4b7fee604384 · shareCode: f584e4ec0bae · ownerId: 2b6f4a28-1234-4d9e-9876-1c1c1a1f8f09 · version: 2143e9f7-00db-450a-9939-4b73ce63ba1a
+    </div>
+
+    <header class="hero">
+      <div class="hero-topline">FASHION AESTHETICS</div>
+      <div class="hero-content">
+        <div class="hero-titles">
+          <h1 class="hero-title">可为AI美学</h1>
+<h1 class="hero-title">品牌数字门店</h1>
+        </div>
+        <div class="hero-desc-row"><p class="hero-desc">&quot;让美学品牌的价值被看见&quot;</p></div>
+        <div class="chips"><span class="chip">打造奢侈品级线上品牌门店</span>
+<span class="chip">用 AI 构建美学服务新流程</span>
+<span class="chip">让美成为更高效、更赚钱的事业</span></div>
+      </div>
+    </header>
+
+    <section>
+      <div class="module-head">
+        <span class="eyebrow">CREDENTIALS</span>
+        <h2>品牌资质</h2>
+      </div>
+      <div class="credentials">
+          <article class="credential">
+            <div>
+              <div class="credential-en">FORTUNE 50</div>
+              <div class="credential-line"></div>
+            </div>
+            <div class="credential-zh">全球50强企业研发团队</div>
+          </article>
+        
+
+          <article class="credential">
+            <div>
+              <div class="credential-en">TOP-TIER AI</div>
+              <div class="credential-line"></div>
+            </div>
+            <div class="credential-zh">最新最顶尖AI模型支持</div>
+          </article>
+        
+
+          <article class="credential">
+            <div>
+              <div class="credential-en">EXPERT AESTHETICS TEAM</div>
+              <div class="credential-line"></div>
+            </div>
+            <div class="credential-zh">专业形象美学团队打造</div>
+          </article>
+        
+
+          <article class="credential">
+            <div>
+              <div class="credential-en">EXCLUSIVE CONCIERGE</div>
+              <div class="credential-line"></div>
+            </div>
+            <div class="credential-zh">专属陪伴式顾问服务</div>
+          </article>
+        </div>
+    </section>
+
+    <section>
+      <div class="module-head">
+        <span class="eyebrow">EXCELLENT CASES</span>
+        <h2>优秀案例</h2>
+      </div>
+      <div class="students">
+          <article class="student">
+            <img class="student-avatar" src="https://classroom-1312406422.cos.ap-guangzhou.myqcloud.com/avatars/1778938451223-xiaoyuanzi.jpg" alt="小圆子" loading="lazy" />
+            <div class="student-name">小圆子</div>
+            <div class="student-remark">一线明星秀场造型师
+10W粉头部美学博主</div>
+          </article>
+        
+
+          <article class="student">
+            <img class="student-avatar" src="https://classroom-1312406422.cos.ap-guangzhou.myqcloud.com/avatars/1778938807071-yiko.jpg" alt="YIKO亦可" loading="lazy" />
+            <div class="student-name">YIKO亦可</div>
+            <div class="student-remark">留美设计硕士
+熹见买手店主理人</div>
+          </article>
+        
+
+          <article class="student">
+            <img class="student-avatar" src="https://classroom-1312406422.cos.ap-guangzhou.myqcloud.com/avatars/1770093726821-%E5%B9%B4%E4%BC%9A10.jpg" alt="BQI国际美商学院" loading="lazy" />
+            <div class="student-name">BQI国际美商学院</div>
+            <div class="student-remark">中国商业美学变现平台
+ACIC国际认证考评机构</div>
+          </article>
+        
+
+          <article class="student">
+            <img class="student-avatar" src="https://classroom-1312406422.cos.ap-guangzhou.myqcloud.com/avatars/1778939954802-pai.jpg" alt="派大欣" loading="lazy" />
+            <div class="student-name">派大欣</div>
+            <div class="student-remark">60W粉头部美学博主
+形象高定师理念首创者</div>
+          </article>
+        
+
+          <article class="student">
+            <img class="student-avatar" src="https://classroom-1312406422.cos.ap-guangzhou.myqcloud.com/avatars/1778940993787-%E6%88%B4%E8%8E%89.jpg" alt="戴利" loading="lazy" />
+            <div class="student-name">戴利</div>
+            <div class="student-remark">GFA国际形象管理师
+私人定制服装设计师</div>
+          </article>
+        
+
+          <article class="student">
+            <img class="student-avatar" src="https://classroom-1312406422.cos.ap-guangzhou.myqcloud.com/avatars/1778938055876-zoey.jpg" alt="Zoey" loading="lazy" />
+            <div class="student-name">Zoey</div>
+            <div class="student-remark">13年美妆造型师
+8年美妆培训讲师</div>
+          </article>
+        </div>
+    </section>
+
+    <section>
+      <div class="module-head">
+        <span class="eyebrow">CLASSIC COURSE</span>
+        <h2>王牌产品</h2>
+      </div>
+      <div class="stories">
+          <article class="story">
+            <div class="story-cover"><img src="https://classroom-1312406422.cos.ap-guangzhou.myqcloud.com/home/slides/1778928764849-%E6%8A%A5%E5%91%8A3.png" alt="功能1：AI 形象风格诊断报告" loading="lazy" /></div>
+            <div class="story-body">
+              <h3 class="story-title">功能1：AI 形象风格诊断报告</h3>
+              <p class="story-desc">· 上传客户照片和信息，AI自动分析生成专业报告
+· 脸型轮廓、身材比例、风格定位、场合穿搭方案、服装配饰选择指南、色彩分析、妆发推荐
+· 顾问只需审核、修改确认即可
+· 内容丰富，可作为引流品，给客户提供高价值感</p>
+              <a class="story-link" href="/pages/courses/player?courseId=272499b2-d214-42de-9140-41c7e1e3ae01">了解详情</a>
+            </div>
+          </article>
+        
+
+          <article class="story">
+            <div class="story-cover"><img src="https://classroom-1312406422.cos.ap-guangzhou.myqcloud.com/home/slides/1778928820268-%E8%AF%95%E8%A1%A3%E6%9C%8D.png" alt="功能2：AI试衣/AI发型" loading="lazy" /></div>
+            <div class="story-body">
+              <h3 class="story-title">功能2：AI试衣/AI发型</h3>
+              <p class="story-desc">· 一键给客户生成数字分身
+· 所有衣服一键试穿，支持上传自己的服装库
+· 还可以设置场合，让AI直接帮你推荐
+· 上百种发型一键换，短发还是长发？让客户亲眼看见，不用靠想象</p>
+              <a class="story-link" href="/pages/courses/player?courseId=272499b2-d214-42de-9140-41c7e1e3ae01">了解详情</a>
+            </div>
+          </article>
+        
+
+          <article class="story">
+            <div class="story-cover"><img src="https://classroom-1312406422.cos.ap-guangzhou.myqcloud.com/home/slides/1778930328796-%E8%A1%A3%E6%A9%B12.png" alt="功能3：电子衣橱" loading="lazy" /></div>
+            <div class="story-body">
+              <h3 class="story-title">功能3：电子衣橱</h3>
+              <p class="story-desc">· 为每位客户建立专属衣橱，共享编辑
+· 衣橱单品一键入库，自动抠图
+· DIY搭配一键自动拼图排版、AI试穿，线上即可完成复杂的衣橱交付
+· 客户再也不说“不知道怎么搭”，你也可以持续推荐成交</p>
+              <a class="story-link" href="/pages/courses/player?courseId=272499b2-d214-42de-9140-41c7e1e3ae01">了解详情</a>
+            </div>
+          </article>
+        
+
+          <article class="story">
+            <div class="story-cover"><img src="https://classroom-1312406422.cos.ap-guangzhou.myqcloud.com/home/slides/1778930486230-%E5%93%81%E7%89%8C.png" alt="功能4：品牌主页+客户管理" loading="lazy" /></div>
+            <div class="story-body">
+              <h3 class="story-title">功能4：品牌主页+客户管理</h3>
+              <p class="story-desc">· 品牌专属主页，展示你的案例、证书、产品介绍
+· 线上课程、线下活动集中展示
+· 便捷电子合同签约、客户信息管理
+· 全方位提升品牌价值，打造高客单品牌</p>
+              <a class="story-link" href="/pages/courses/player?courseId=272499b2-d214-42de-9140-41c7e1e3ae01">了解详情</a>
+            </div>
+          </article>
+        </div>
+    </section>
+
+    <section class="philosophy">
+      <div class="break-head">
+        <div class="break-x">×</div>
+        <div class="break-title">BREAK THE CYCLE</div>
+      </div>
+      <div class="break-list">
+          <div class="break-item">
+            <span class="break-en">VALUE ≠ PRICE</span>
+            <span class="break-zh">// 想提高客单价,客户却觉得你不值钱</span>
+          </div>
+        
+
+          <div class="break-item">
+            <span class="break-en">EFFORT ≠ INCOME</span>
+            <span class="break-zh">// 越努力越累,收入却有天花板</span>
+          </div>
+        
+
+          <div class="break-item">
+            <span class="break-en">SKILL ≠ PROOF</span>
+            <span class="break-zh">// 再专业也没用,客户看不到效果</span>
+          </div>
+        </div>
+
+      <div class="designed">
+        <span class="designed-title">DESIGNED FOR YOU · 适合人群</span>
+        <div class="designed-list">
+            <div class="designed-item">
+              <div class="designed-main">JUNIOR / 新入行美学顾问</div>
+              <div class="designed-extra">专业数字门面建立信任，新手也能成交高客单</div>
+            </div>
+          
+
+            <div class="designed-item">
+              <div class="designed-main">SENIOR / 收入瓶颈期的形象顾问</div>
+              <div class="designed-extra">AI+系统提升3倍效率，收入直接翻倍</div>
+            </div>
+          
+
+            <div class="designed-item">
+              <div class="designed-main">DIRECTOR / 服装主理人</div>
+              <div class="designed-extra">从&#39;买一件衣服试试&#39;变成&#39;包年形象管理服务&#39;,人均消费升10倍</div>
+            </div>
+          </div>
+        <p class="quote">"Style is not just what you wear,<br />its how you define yourself to the world"</p>
+      </div>
+    </section>
+
+    <section class="connect">
+      <h2 class="connect-title">LET'S
+CONNECT.</h2>
+      <p class="connect-subtitle">Daily inspiration for your aesthetics journey.</p>
+      <div class="connect-list">
+          <a class="connect-card" href="微信号：hkoyoyo">
+            <div class="connect-icon platform-weixin"></div>
+            <div>
+              <div class="connect-name">微信</div>
+              <div class="connect-handle">官方微信号：hkoyoyo</div>
+            </div>
+            <div class="connect-action">→</div>
+          </a>
+        
+
+          <a class="connect-card" href="https://xhslink.com/m/7VTb3mJjQm">
+            <div class="connect-icon platform-xiaohongshu"></div>
+            <div>
+              <div class="connect-name">小红书</div>
+              <div class="connect-handle">可为AI美学</div>
+            </div>
+            <div class="connect-action">→</div>
+          </a>
+        
+
+          <a class="connect-card" href="https://xhslink.com/m/7VTb3mJjQm">
+            <div class="connect-icon platform-shipinhao"></div>
+            <div>
+              <div class="connect-name">视频号</div>
+              <div class="connect-handle">可为AI美学</div>
+            </div>
+            <div class="connect-action">→</div>
+          </a>
+        
+
+          <a class="connect-card" href="https://xhslink.com/m/7VTb3mJjQm">
+            <div class="connect-icon platform-douyin"></div>
+            <div>
+              <div class="connect-name">抖音</div>
+              <div class="connect-handle">可为AI美学</div>
+            </div>
+            <div class="connect-action">→</div>
+          </a>
+        </div>
+    </section>
+
+    <footer class="footer">
+      静态导出页面 · 数据来源 Supabase home_configs/home_config_versions · 导出时间 2026-06-07T00:03:06.051Z
+    </footer>
+  </main>
+</body>
+</html>
