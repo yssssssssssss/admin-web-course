@@ -9,6 +9,7 @@ import {
   FileText, 
   Shield, 
   Share2,
+  QrCode,
   Settings, 
   ChevronRight 
 } from "lucide-react";
@@ -24,6 +25,7 @@ const primaryNav: NavItem[] = [
   { label: "官网", href: "/home", description: "参数配置与实时预览", icon: LayoutDashboard },
   { label: "课程", href: "/course-catalog", description: "章节与视频管理", icon: Film },
   { label: "用户授权", href: "/course-authorization", description: "课程授权管理", icon: Shield },
+  { label: "小程序授权", href: "/wechat-authorizations", description: "客户扫码授权", icon: QrCode },
   { label: "圈子活动", href: "/community", description: "活动配置与预览", icon: Users },
   { label: "案例", href: "/cases", description: "案例列表与操作", icon: FileText },
   { label: "分享设置", href: "/share-settings", description: "空间名称配置", icon: Share2 },
@@ -70,17 +72,19 @@ function NavLink({ item, isActive }: { item: NavItem; isActive: boolean }) {
 export function DashboardSideNav({
   userName,
   canAccessUserBonus = false,
+  canAccessWechatAuthorizations = false,
 }: {
   userName?: string;
   canAccessUserBonus?: boolean;
+  canAccessWechatAuthorizations?: boolean;
 }) {
   const pathname = usePathname();
-  const visiblePrimaryNav = canAccessUserBonus
-    ? [
-        ...primaryNav,
-        { label: "用户加分", href: "/user-bonus", description: "检索并调整用户积分", icon: Users },
-      ]
-    : primaryNav;
+  const visiblePrimaryNav = [
+    ...primaryNav.filter((item) => item.href !== "/wechat-authorizations" || canAccessWechatAuthorizations),
+    ...(canAccessUserBonus
+      ? [{ label: "用户加分", href: "/user-bonus", description: "检索并调整用户积分", icon: Users }]
+      : []),
+  ];
 
   const isActive = (href: string) =>
     pathname === href || pathname.startsWith(`${href}/`);
