@@ -14,7 +14,7 @@ export async function assertCourseOwner(courseId: string, userId: string, allowA
   const supabase = getSupabaseServiceClient();
   const { data, error } = await supabase
     .from('courses')
-    .select('course_id, title, user_id, owner_id')
+    .select('*')
     .eq('course_id', courseId)
     .maybeSingle();
 
@@ -24,7 +24,7 @@ export async function assertCourseOwner(courseId: string, userId: string, allowA
   }
   if (!data) return { course: null, allowed: false };
 
-  const ownerId = data.owner_id || data.user_id;
+  const ownerId = data.user_id ?? data.owner_id;
   return { course: data, allowed: allowAllCourses || ownerId === userId };
 }
 

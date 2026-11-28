@@ -15,7 +15,12 @@ const source = fs.readFileSync(new URL('../src/app/api/auth/login/route.ts', imp
 const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
 
 function makeLogin(rows, onLookup = () => null) {
+  const passwordModule = { exports: {} };
+  const passwordSource = fs.readFileSync(new URL('../src/lib/password.ts', import.meta.url), 'utf8');
+  vm.runInNewContext(ts.transpileModule(passwordSource, {compilerOptions: {module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022}}).outputText,
+    {module: passwordModule, exports: passwordModule.exports, require, Buffer});
   const stubs = {
+    '@/lib/password': passwordModule.exports,
     '@/lib/session': session,
     '@/lib/jwt': { generateJwt: user => user.userId, JWT_COOKIE_NAME: 'admin_jwt' },
     '@/lib/miniapp-config': { MINI_APPS: [
@@ -29,7 +34,7 @@ function makeLogin(rows, onLookup = () => null) {
     }) },
   };
   const mod = { exports: {} };
-  vm.runInNewContext(code, { module: mod, exports: mod.exports, require: id => stubs[id] ?? require(id), console, AbortSignal, setTimeout });
+  vm.runInNewContext(code, { module: mod, exports: mod.exports, require: id => stubs[id] ?? require(id), console, URL, AbortSignal, setTimeout, process: {env: {}} });
   return (password, params = {}) => mod.exports.POST(new Request('http://localhost/api/auth/login', { method: 'POST', body: JSON.stringify({ username: 'test', password, ...params }) }));
 }
 
@@ -47,7 +52,7 @@ test('同名账号只列出密码匹配的小程序，选择后签发对应会�
   const { user } = await second.json();
   assert.deepEqual([user.userId, user.miniAppId, user.wechatAppId, user.miniAppName], ['b', 'app2', 'wx-two', '乙']);
   assert.equal(second.cookies.get('admin_jwt').value, 'b');
-  assert.equal(JSON.parse(Buffer.from(second.cookies.get('admin_session').value, 'base64url')).userId, 'b');
+  assert.equal(second.cookies.get('admin_session')?.value || '', '');
   for (const [password, params] of [['wrong', {}], ['wrong', { appId: 'wx-one' }], ['shared', { appId: 'wx-three' }]]) {
     const denied = await login(password, params);
     assert.equal(denied.status, 401);

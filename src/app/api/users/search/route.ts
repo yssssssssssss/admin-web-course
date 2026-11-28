@@ -30,14 +30,21 @@ export async function GET(request: Request) {
     const supabase = getSupabaseServiceClient();
 
     // 搜索用户 - 使用正确的字段名和单个查询
-    const likePattern = `%${keyword}%`;
+    const likePattern = JSON.stringify('%' + keyword.trim().slice(0, 100) + '%');
     
     // 使用正确的字段名查询用户
-    const { data: users, error } = await supabase
+    let query = supabase
       .from('users')
       .select('user_id, user_name, phone, avatar_url')
       .or(`user_name.ilike.${likePattern},phone.ilike.${likePattern}`)
       .limit(10);
+    // Older verified web sessions may omit the WeChat app id.
+    const {data: account, error: scopeError} = await supabase.from('users').select('app_id')
+      .eq('user_id', sessionUser.userId).maybeSingle();
+    if (scopeError || !account) return NextResponse.json({error: '无法确认账号归属'}, {status: 403});
+    if (!account.app_id) return NextResponse.json([]);
+    query = query.eq('app_id', account.app_id);
+    const {data: users, error} = await query;
     
     // 检查查询是否成功
     if (error) {

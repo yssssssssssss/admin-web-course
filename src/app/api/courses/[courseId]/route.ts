@@ -1,3 +1,4 @@
+import {courseAccess} from '@/lib/course-access'
 import { NextResponse } from 'next/server'
 import { getSupabaseServiceClient } from '@/lib/supabase'
 import { getSessionUser } from '@/lib/server-session'
@@ -50,56 +51,15 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ co
 
   const supabase = getSupabaseServiceClient()
 
-  // 首选通过 id 更新
-  let { data, error } = await supabase
-    .from('courses')
-    .update(updateFields)
-    .eq('id', courseId)
-    .select('*')
-    .maybeSingle()
-
-  // 如果 onshow 字段不存在且正在更新 onshow，回退为 is_show 字段
-  if ((error || !data) && updateFields.onshow !== undefined) {
-    const fallbackFields: Record<string, any> = { is_show: updateFields.onshow }
-    if (updateFields.is_free !== undefined) fallbackFields.is_free = updateFields.is_free
-    const r2 = await supabase
-      .from('courses')
-      .update(fallbackFields)
-      .eq('id', courseId)
-      .select('*')
-      .maybeSingle()
-    data = r2.data
-    error = r2.error
+  const access = await courseAccess(courseId)
+  if (access.error) return access.error
+  if (!('onshow' in access.course) && updateFields.onshow !== undefined) {
+    updateFields.is_show = updateFields.onshow
+    delete updateFields.onshow
   }
-
-  // 如果通过 id 无法更新，尝试使用 course_id 作为匹配列
-  if ((error || !data)) {
-    // 1. 先检查是否存在 course_id 为 courseId 的记录
-    const checkResult = await supabase
-      .from('courses')
-      .select('id, course_id')
-      .eq('course_id', courseId)
-      .maybeSingle();
-
-    // 2. 如果存在记录且 id 为空，将 course_id 的值赋值给 id
-    if (checkResult.data && !checkResult.data.id) {
-      await supabase
-        .from('courses')
-        .update({ id: checkResult.data.course_id })
-        .eq('course_id', courseId);
-    }
-
-    // 3. 然后再次尝试更新
-    const r3 = await supabase
-      .from('courses')
-      .update(updateFields)
-      .eq('course_id', courseId)
-      .select('*')
-      .maybeSingle();
-    data = r3.data;
-    error = r3.error;
-  }
-
+  const ownerField = access.course.user_id ? 'user_id' : 'owner_id'
+  const {data,error} = await supabase.from('courses').update(updateFields)
+    .eq('course_id', access.courseId).eq(ownerField, session.userId).select('*').single()
   if (error) {
     console.error('更新课程状态失败详情:', error)
     return NextResponse.json({

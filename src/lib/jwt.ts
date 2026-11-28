@@ -42,7 +42,10 @@ export const generateJwt = (user: SessionUser): string => {
  */
 export const verifyJwt = (token: string): { valid: boolean; user: SessionUser | null; error: string | null } => {
   try {
-    const decoded = jwt.verify(token, JWT_SECRET) as SessionUser;
+    const decoded = jwt.verify(token, JWT_SECRET, { algorithms: ['HS256'] }) as SessionUser & { exp?: number };
+    if (!decoded.userId || !decoded.username || !Number.isFinite(decoded.exp)) {
+      throw new Error('Invalid session claims')
+    }
     return { valid: true, user: decoded, error: null };
   } catch (error) {
     return { 

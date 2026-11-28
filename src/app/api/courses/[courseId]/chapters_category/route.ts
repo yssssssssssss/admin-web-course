@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getSupabaseServiceClient } from '@/lib/supabase';
-import { getSessionUser } from '@/lib/server-session';
+import {courseAccess} from '@/lib/course-access';
 
 // POST /api/courses/[courseId]/chapters_category
 // 直接添加章节分类
@@ -13,44 +13,15 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ cou
       return NextResponse.json({ error: '缺少必要参数' }, { status: 400 });
     }
 
-    // 获取会话用户，确保用户已登录
-    const sessionUser = await getSessionUser();
-    if (!sessionUser) {
-      return NextResponse.json({ error: '用户未登录' }, { status: 401 });
-    }
-
-    const supabase = getSupabaseServiceClient();
-
-    // 验证课程是否属于当前用户
-    let { data: courseData, error: courseError } = await supabase
-      .from('courses')
-      .select('user_id')
-      .eq('id', courseId)
-      .maybeSingle();
-    if (courseError || !courseData) {
-      const r2 = await supabase
-        .from('courses')
-        .select('user_id')
-        .eq('course_id', courseId)
-        .maybeSingle();
-      courseData = r2.data as any
-      courseError = r2.error
-    }
-
-    if (courseError || !courseData) {
-      return NextResponse.json({ error: '课程不存在' }, { status: 404 });
-    }
-
-    // 检查课程是否属于当前用户
-    if (courseData.user_id !== sessionUser.userId) {
-      return NextResponse.json({ error: '无权访问该课程' }, { status: 403 });
-    }
+    const access = await courseAccess(courseId)
+    if (access.error) return access.error
+    const supabase = getSupabaseServiceClient()
 
     // 检查是否已存在相同名称的章节分类
     const { data: existingCategory, error: existingErr } = await supabase
       .from('chapters_category')
       .select('*')
-      .eq('course_id', courseId)
+      .eq('course_id', access.courseId)
       .eq('chapters_category', chapters_category)
       .maybeSingle();
     
@@ -67,7 +38,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ cou
     const { data: maxSortData, error: maxSortError } = await supabase
       .from('chapters_category')
       .select('chapters_sort')
-      .eq('course_id', courseId)
+      .eq('course_id', access.courseId)
       .order('chapters_sort', { ascending: false })
       .limit(1)
       .maybeSingle();
@@ -85,7 +56,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ cou
       .from('chapters_category')
       .insert({
         chapters_category,
-        course_id: courseId,
+        course_id: access.courseId,
         chapters_sort: newSort
       })
       .select('*')
@@ -118,38 +89,9 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ co
       return NextResponse.json({ error: '缺少必要参数' }, { status: 400 });
     }
 
-    // 获取会话用户，确保用户已登录
-    const sessionUser = await getSessionUser();
-    if (!sessionUser) {
-      return NextResponse.json({ error: '用户未登录' }, { status: 401 });
-    }
-
-    const supabase = getSupabaseServiceClient();
-
-    // 验证课程是否属于当前用户
-    let { data: courseData, error: courseError } = await supabase
-      .from('courses')
-      .select('user_id')
-      .eq('id', courseId)
-      .maybeSingle();
-    if (courseError || !courseData) {
-      const r2 = await supabase
-        .from('courses')
-        .select('user_id')
-        .eq('course_id', courseId)
-        .maybeSingle();
-      courseData = r2.data as any
-      courseError = r2.error
-    }
-
-    if (courseError || !courseData) {
-      return NextResponse.json({ error: '课程不存在' }, { status: 404 });
-    }
-
-    // 检查课程是否属于当前用户
-    if (courseData.user_id !== sessionUser.userId) {
-      return NextResponse.json({ error: '无权访问该课程' }, { status: 403 });
-    }
+    const access = await courseAccess(courseId)
+    if (access.error) return access.error
+    const supabase = getSupabaseServiceClient()
 
     // 构建更新数据
     const updateData: any = {};
@@ -164,7 +106,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ co
     const { data: categoryData, error: categoryError } = await supabase.from('chapters_category')
       .update(updateData)
       .eq('id', id)
-      .eq('course_id', courseId)
+      .eq('course_id', access.courseId)
       .select('*')
       .single();
 
@@ -195,44 +137,15 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ c
       return NextResponse.json({ error: '缺少必要参数' }, { status: 400 });
     }
 
-    // 获取会话用户，确保用户已登录
-    const sessionUser = await getSessionUser();
-    if (!sessionUser) {
-      return NextResponse.json({ error: '用户未登录' }, { status: 401 });
-    }
-
-    const supabase = getSupabaseServiceClient();
-
-    // 验证课程是否属于当前用户
-    let { data: courseData, error: courseError } = await supabase
-      .from('courses')
-      .select('user_id')
-      .eq('id', courseId)
-      .maybeSingle();
-    if (courseError || !courseData) {
-      const r2 = await supabase
-        .from('courses')
-        .select('user_id')
-        .eq('course_id', courseId)
-        .maybeSingle();
-      courseData = r2.data as any
-      courseError = r2.error
-    }
-
-    if (courseError || !courseData) {
-      return NextResponse.json({ error: '课程不存在' }, { status: 404 });
-    }
-
-    // 检查课程是否属于当前用户
-    if (courseData.user_id !== sessionUser.userId) {
-      return NextResponse.json({ error: '无权访问该课程' }, { status: 403 });
-    }
+    const access = await courseAccess(courseId)
+    if (access.error) return access.error
+    const supabase = getSupabaseServiceClient()
 
     // 检查是否有课程关联到该章节分类
     const { count: chapterCount, error: chapterCountError } = await supabase
       .from('course_chapters')
       .select('id', { count: 'exact' })
-      .eq('category_id', categoryId);
+      .eq('category_id', categoryId).eq('course_id', access.courseId);
 
     if (chapterCountError) {
       console.error('检查章节关联失败:', chapterCountError);
@@ -248,7 +161,7 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ c
       .from('chapters_category')
       .delete()
       .eq('id', categoryId)
-      .eq('course_id', courseId);
+      .eq('course_id', access.courseId);
 
     if (deleteError) {
       console.error('删除章节分类失败:', deleteError);

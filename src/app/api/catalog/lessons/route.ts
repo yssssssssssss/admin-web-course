@@ -1,3 +1,4 @@
+import {courseAccess} from '@/lib/course-access'
 import { NextResponse } from 'next/server'
 import { getSessionUser } from '@/lib/server-session'
 import { getSupabaseServiceClient } from '@/lib/supabase'
@@ -13,6 +14,8 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: '缺少 courseId' }, { status: 400 })
   }
   const supabase = getSupabaseServiceClient()
+  const access = await courseAccess(courseId)
+  if (access.error) return access.error
   const { data, error } = await supabase
     .from('course_lessons')
     .select('*')
@@ -43,6 +46,12 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: '缺少 courseId 或 title' }, { status: 400 })
   }
   const supabase = getSupabaseServiceClient()
+  const access = await courseAccess(body.courseId)
+  if (access.error) return access.error
+  if (body.chapterId) {
+    const target = await courseAccess(body.chapterId, true)
+    if (target.error || target.courseId !== access.courseId) return NextResponse.json({error: '章节无效'}, {status:403})
+  }
   const { data, error } = await supabase
     .from('course_lessons')
     .insert({
@@ -82,6 +91,15 @@ export async function PUT(request: Request) {
     return NextResponse.json({ error: '缺少 id' }, { status: 400 })
   }
   const supabase = getSupabaseServiceClient()
+  const {data: row} = await supabase.from('course_lessons').select('course_id').eq('id', body.id).maybeSingle()
+  if (!row) return NextResponse.json({error:'课件不存在'}, {status:404})
+  const access = await courseAccess(row.course_id)
+  if (access.error) return access.error
+  if (body.chapterId) {
+    const target = await courseAccess(body.chapterId, true)
+    if (target.error || target.courseId !== access.courseId) return NextResponse.json({error: '章节无效'}, {status:403})
+  }
+
   const { data, error } = await supabase
     .from('course_lessons')
     .update({
@@ -92,7 +110,7 @@ export async function PUT(request: Request) {
       video_url: body.videoUrl,
       duration: body.duration,
     })
-    .eq('id', body.id)
+    .eq('id', body.id).eq('course_id', access.courseId)
     .select('*')
     .single()
   if (error) {
@@ -112,7 +130,12 @@ export async function DELETE(request: Request) {
     return NextResponse.json({ error: '缺少 id' }, { status: 400 })
   }
   const supabase = getSupabaseServiceClient()
-  const { error } = await supabase.from('course_lessons').delete().eq('id', id)
+  const {data: row} = await supabase.from('course_lessons').select('course_id').eq('id', id).maybeSingle()
+  if (!row) return NextResponse.json({error:'课件不存在'}, {status:404})
+  const access = await courseAccess(row.course_id)
+  if (access.error) return access.error
+
+  const { error } = await supabase.from('course_lessons').delete().eq('id', id).eq('course_id', access.courseId)
   if (error) {
     return NextResponse.json({ error: '删除课件失败' }, { status: 500 })
   }

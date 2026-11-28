@@ -1,3 +1,4 @@
+import { courseAccess } from '@/lib/course-access'
 import { NextResponse } from 'next/server'
 import { getSupabaseServiceClient } from '@/lib/supabase'
 import { getSessionUser } from '@/lib/server-session'
@@ -35,13 +36,16 @@ export async function GET(request: Request, { params }: { params: Promise<{ cour
     }
 
     // 使用服务端 Supabase 客户端
+    const access = await courseAccess(courseId)
+    if (access.error) return access.error
     const supabase = getSupabaseServiceClient();
 
     // 查询课程下的用户数据
     // 使用正确的表名 course_authorizations
     const { data: authorizationData, error: authorizationError } = await supabase
       .from('course_authorizations')
-      .select('user_id, status, start_date, end_date, user:users(*)')
+      .select('user_id, status, start_date, end_date, user:users!inner(user_id,user_name,phone,avatar_url,app_id)')
+      .eq('user.app_id', sessionUser.wechatAppId || '')
       .eq('course_id', courseId);
 
     if (authorizationError) {
@@ -101,9 +105,15 @@ export async function POST(request: Request, { params }: { params: Promise<{ cou
     }
 
     // 使用服务端 Supabase 客户端
+    const access = await courseAccess(courseId)
+    if (access.error) return access.error
     const supabase = getSupabaseServiceClient();
 
     // 检查用户是否已存在于课程中
+    const {data: student} = await supabase.from('users').select('app_id').eq('user_id', user_id).maybeSingle()
+    if (!student?.app_id || student.app_id !== sessionUser.wechatAppId) {
+      return NextResponse.json({error: '无法授权其他小程序的学员'}, {status: 403})
+    }
     const { data: existingUser, error: checkError } = await supabase
       .from('course_authorizations')
       .select('id')

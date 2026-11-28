@@ -1,3 +1,4 @@
+import { courseAccess } from '@/lib/course-access'
 import { NextResponse } from 'next/server'
 import { getSessionUser } from '@/lib/server-session'
 import { getSupabaseServiceClient } from '@/lib/supabase'
@@ -26,6 +27,8 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: '请填写完整的章节信息' }, { status: 400 })
   }
 
+  const access = await courseAccess(body.course_id)
+  if (access.error) return access.error
   const supabase = getSupabaseServiceClient()
   
   try {
@@ -82,59 +85,18 @@ export async function GET(request: Request) {
   
   const url = new URL(request.url)
   const courseId = url.searchParams.get('course_id')
-  const userId = url.searchParams.get('user_id')
-  const endpoint = url.pathname.split('/').pop()
   
   const supabase = getSupabaseServiceClient()
   
   try {
-    // 获取去重的章节名称列表
-    if (endpoint === 'chapter-names' && userId) {
-      // 首先获取用户的所有课程
-      const { data: courses, error: coursesError } = await supabase
-        .from('courses')
-        .select('course_id')
-        .eq('owner_id', userId)
-      
-      if (coursesError) {
-        throw coursesError
-      }
-      
-      if (!courses || courses.length === 0) {
-        return NextResponse.json([])
-      }
-      
-      const courseIds = courses.map(course => course.course_id)
-      
-      // 获取这些课程的所有章节名称，并去重
-      const { data: chapters, error: chaptersError } = await supabase
-        .from('course_chapters')
-        .select('chapter_group')
-        .in('course_id', courseIds)
-        .neq('chapter_group', null)
-        .neq('chapter_group', '')
-      
-      if (chaptersError) {
-        throw chaptersError
-      }
-      
-      // 去重并返回
-      const uniqueChapterNames = Array.from(new Set(
-        chapters
-          .filter(chapter => chapter.chapter_group)
-          .map(chapter => chapter.chapter_group as string)
-      ))
-      
-      return NextResponse.json(uniqueChapterNames.sort())
-    }
-    
-    // 原有的获取章节列表逻辑
     let query = supabase.from('course_chapters').select('*')
-    
     if (courseId) {
-      query = query.eq('course_id', courseId)
+      const access = await courseAccess(courseId)
+      if (access.error) return access.error
+      query = query.eq('course_id', access.courseId)
+    } else {
+      query = query.eq('user_id', session.userId)
     }
-    
     // 按章节编号排序
     query = query.order('chapter_number', { ascending: true })
     
@@ -174,6 +136,8 @@ export async function PUT(request: Request) {
     return NextResponse.json({ error: '缺少章节ID' }, { status: 400 })
   }
   
+  const access = await courseAccess(body.id, true)
+  if (access.error) return access.error
   const supabase = getSupabaseServiceClient()
   const { data, error } = await supabase
     .from('course_chapters')
@@ -186,7 +150,7 @@ export async function PUT(request: Request) {
       chapter_group: body.chapter_group,
       chapter_number: body.chapter_number,
     })
-    .eq('id', body.id)
+    .eq('id', body.id).eq('course_id', access.courseId)
     .select('*')
     .single()
   
@@ -212,8 +176,10 @@ export async function DELETE(request: Request) {
     return NextResponse.json({ error: '缺少章节ID' }, { status: 400 })
   }
   
+  const access = await courseAccess(id, true)
+  if (access.error) return access.error
   const supabase = getSupabaseServiceClient()
-  const { error } = await supabase.from('course_chapters').delete().eq('id', id)
+  const { error } = await supabase.from('course_chapters').delete().eq('id', id).eq('course_id', access.courseId)
   
   if (error) {
     console.error('删除章节失败:', error)

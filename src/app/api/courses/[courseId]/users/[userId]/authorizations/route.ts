@@ -1,3 +1,4 @@
+import {courseAccess} from '@/lib/course-access'
 import { NextResponse } from 'next/server'
 import { getSupabaseServiceClient } from '@/lib/supabase'
 import { getSessionUser } from '@/lib/server-session'
@@ -28,6 +29,8 @@ export async function PUT(request: Request, { params }: { params: Promise<{ cour
     }
 
     // 使用服务端 Supabase 客户端
+    const access = await courseAccess(courseId)
+    if (access.error) return access.error
     const supabase = getSupabaseServiceClient();
 
     // 更新授权状态
@@ -73,6 +76,8 @@ export async function DELETE(request: Request, { params }: { params: Promise<{ c
     }
 
     // 使用服务端 Supabase 客户端
+    const access = await courseAccess(courseId)
+    if (access.error) return access.error
     const supabase = getSupabaseServiceClient();
 
     // 删除授权记录

@@ -128,7 +128,7 @@ export async function GET(request: Request) {
     }
 
     // 确保返回的数据格式正确，为前端生成tab buttons做准备
-    const formattedCourses = data.map((course) => {
+    const formattedCourses = data.filter(course => !course.app_id || course.app_id === sessionUser.wechatAppId).map((course) => {
       const rawOwnerId = typeof course?.user_id !== 'undefined' ? course.user_id : course.owner_id;
       const rawOnshow = typeof course?.onshow !== 'undefined' ? course.onshow : course.is_show;
       return {

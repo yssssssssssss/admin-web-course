@@ -1,8 +1,9 @@
 import { NextResponse } from 'next/server'
+import { hashPassword, isHashedPassword, matchesPassword } from '@/lib/password'
 import { randomUUID } from 'node:crypto'
 import { MINI_APPS } from '@/lib/miniapp-config'
 import { getSupabaseServiceClient } from '@/lib/supabase'
-import { type SessionUser, SESSION_COOKIE_NAME, encodeSession } from '@/lib/session'
+import { type SessionUser, SESSION_COOKIE_NAME } from '@/lib/session'
 import { generateJwt, JWT_COOKIE_NAME } from '@/lib/jwt'
 
 export async function POST(request: Request) {
@@ -41,8 +42,11 @@ export async function POST(request: Request) {
     }
 
     // 每次请求都核对密码和归属，客户端的选择仅用于缩小范围。
-    const matches = (data ?? []).filter(user => user.user_code === password &&
-      (appId === undefined || (user.app_id || '') === appId))
+    const matches = []
+    for (const candidate of data ?? []) {
+      if (appId !== undefined && (candidate.app_id || '') !== appId) continue
+      if (await matchesPassword(password, candidate.user_code)) matches.push(candidate)
+    }
     if (!matches.length) {
       return NextResponse.json({ error: '账号或密码错误' }, { status: 401 })
     }
@@ -62,6 +66,13 @@ export async function POST(request: Request) {
     }
 
     const userData = matches[0]
+    if (process.env.MIGRATE_LOGIN_PASSWORDS === 'true' && !isHashedPassword(userData.user_code)) {
+      // Only enable after every credential consumer can read the new format.
+      const { data: migrated, error } = await supabase.rpc('upgrade_admin_password', {
+        p_user: userData.user_id, p_current: password, p_hash: await hashPassword(password),
+      })
+      if (error || !migrated) return NextResponse.json({ error: '账号凭据已变化，请重试登录' }, { status: 409 })
+    }
     const app = userData.app_id ? MINI_APPS.find(item => item.appId === userData.app_id) : undefined
     const session: SessionUser = {
       userId: userData.user_id,
@@ -79,18 +90,13 @@ export async function POST(request: Request) {
     // 设置JWT cookie
     response.cookies.set(JWT_COOKIE_NAME, token, {
       httpOnly: true,
+      secure: new URL(request.url).protocol === 'https:',
       sameSite: 'lax',
       path: '/',
       maxAge: 60 * 60 * 12,
     })
 
-    // 同时设置旧的session cookie，以兼容现有的getSessionUser函数
-    response.cookies.set(SESSION_COOKIE_NAME, encodeSession(session), {
-      httpOnly: true,
-      sameSite: 'lax',
-      path: '/',
-      maxAge: 60 * 60 * 12,
-    })
+    response.cookies.delete(SESSION_COOKIE_NAME);
 
     return response
   } catch (error) {

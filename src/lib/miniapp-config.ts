@@ -96,7 +96,7 @@ export function getMiniAppConfig(id: string): MiniAppConfig | null {
 
     // 验证配置完整性
     if (!config.appId || !config.secret || !config.apiUrl || !config.scanLoginApiUrl) {
-        console.error(`小程序配置不完整: ${id}`, config);
+        console.error(`小程序配置不完整: ${id}`, config.id);
         return null;
     }
 

@@ -1,3 +1,4 @@
+import { courseAccess } from '@/lib/course-access'
 import { NextResponse } from 'next/server'
 import { getSessionUser } from '@/lib/server-session'
 import { getSupabaseServiceClient } from '@/lib/supabase'
@@ -12,6 +13,8 @@ export async function GET(request: Request) {
   if (!courseId) {
     return NextResponse.json({ error: '缺少 courseId' }, { status: 400 })
   }
+  const access = await courseAccess(courseId)
+  if (access.error) return access.error
   const supabase = getSupabaseServiceClient()
   const { data, error } = await supabase
     .from('course_chapters')
@@ -37,6 +40,8 @@ export async function POST(request: Request) {
   if (!body.courseId || !body.title) {
     return NextResponse.json({ error: '缺少 courseId 或 title' }, { status: 400 })
   }
+  const access = await courseAccess(body.courseId)
+  if (access.error) return access.error
   const supabase = getSupabaseServiceClient()
   const { data, error } = await supabase
     .from('course_chapters')
@@ -63,6 +68,8 @@ export async function PUT(request: Request) {
   if (!body.id) {
     return NextResponse.json({ error: '缺少 id' }, { status: 400 })
   }
+  const access = await courseAccess(body.id, true)
+  if (access.error) return access.error
   const supabase = getSupabaseServiceClient()
   // 构建更新数据，只包含提供的字段
   const updateData: any = {}
@@ -73,7 +80,7 @@ export async function PUT(request: Request) {
   const { data, error } = await supabase
     .from('course_chapters')
     .update(updateData)
-    .eq('id', body.id)
+    .eq('id', body.id).eq('course_id', access.courseId)
     .select(`
       id, course_id, title, created_at, description, cover_image_url, video_url, class_name, 
       chapter_number, category_id,
@@ -98,8 +105,10 @@ export async function DELETE(request: Request) {
   if (!id) {
     return NextResponse.json({ error: '缺少 id' }, { status: 400 })
   }
+  const access = await courseAccess(id, true)
+  if (access.error) return access.error
   const supabase = getSupabaseServiceClient()
-  const { error } = await supabase.from('course_chapters').delete().eq('id', id)
+  const { error } = await supabase.from('course_chapters').delete().eq('id', id).eq('course_id', access.courseId)
   if (error) {
     return NextResponse.json({ error: '删除章节失败' }, { status: 500 })
   }

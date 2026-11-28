@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import fs from 'fs';
 import { getSupabaseServiceClient } from '@/lib/supabase';
-import { type SessionUser, SESSION_COOKIE_NAME, encodeSession } from '@/lib/session';
+import { type SessionUser, SESSION_COOKIE_NAME } from '@/lib/session';
 import { generateJwt, JWT_COOKIE_NAME } from '@/lib/jwt';
 import {
   WECHAT_WEB_STATE_COOKIE,
@@ -52,7 +52,7 @@ export async function GET(request: NextRequest) {
     const supabase = getSupabaseServiceClient();
     const { data, error } = await supabase
       .from('users')
-      .select('user_id, user_name, avatar_url, phone, wx_avatar, wx_nickname, wechat_unionid')
+      .select('app_id, user_id, user_name, avatar_url, phone, wx_avatar, wx_nickname, wechat_unionid')
       .eq('wechat_unionid', token.unionid);
 
     if (error) {
@@ -81,6 +81,7 @@ export async function GET(request: NextRequest) {
     const user = data[0];
     const session: SessionUser = {
       userId: user.user_id,
+      wechatAppId: user.app_id || undefined,
       username: user.user_name,
       nickname: user.wx_nickname || user.user_name,
       avatarUrl: user.avatar_url || user.wx_avatar || '',
@@ -98,13 +99,7 @@ export async function GET(request: NextRequest) {
       path: '/',
       maxAge: 60 * 60 * 12,
     });
-    response.cookies.set(SESSION_COOKIE_NAME, encodeSession(session), {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
-      sameSite: 'lax',
-      path: '/',
-      maxAge: 60 * 60 * 12,
-    });
+    response.cookies.delete(SESSION_COOKIE_NAME);
     response.cookies.delete(WECHAT_WEB_STATE_COOKIE);
 
     await supabase

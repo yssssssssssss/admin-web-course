@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { checkLoginStatus } from '@/lib/wechat';
 import { generateJwt } from '@/lib/jwt';
-import { SessionUser, encodeSession, SESSION_COOKIE_NAME } from '@/lib/session';
+import { SessionUser, SESSION_COOKIE_NAME } from '@/lib/session';
 import { getMiniAppConfig, hasScanLoginApiUrlConflict } from '@/lib/miniapp-config';
 import { getSupabaseServiceClient } from '@/lib/supabase';
 
@@ -101,14 +101,7 @@ export async function GET(request: NextRequest) {
                 maxAge: 60 * 60 * 24 * 7, // 7 days
             });
 
-            // 设置 session cookie（兼容旧版）
-            response.cookies.set(SESSION_COOKIE_NAME, encodeSession(session), {
-                httpOnly: true,
-                secure: process.env.NODE_ENV === 'production',
-                sameSite: 'lax',
-                path: '/',
-                maxAge: 60 * 60 * 24 * 7,
-            });
+            response.cookies.delete(SESSION_COOKIE_NAME);
 
             return response;
         }

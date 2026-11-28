@@ -1,3 +1,4 @@
+import {getSessionUser} from '@/lib/server-session'
 import { NextResponse } from 'next/server';
 import { getSupabaseServiceClient } from '@/lib/supabase';
 
@@ -5,6 +6,9 @@ export async function GET(request: Request) {
   const url = new URL(request.url);
   const userId = url.searchParams.get('user_id');
   
+  const session = await getSessionUser()
+  if (!session) return NextResponse.json({error: '请先登录'}, {status: 401})
+  if (userId !== session.userId) return NextResponse.json({error: '无权访问'}, {status: 403})
   // 验证参数
   if (!userId) {
     return NextResponse.json({ error: '缺少必要的用户ID参数' }, { status: 400 });
@@ -17,7 +21,7 @@ export async function GET(request: Request) {
     // 使用所有者ID来过滤章节
     const { data: chapters, error: chaptersError } = await supabase
       .from('course_chapters')
-      .select('chapter_group')
+      .select('chapter_group').eq('user_id', session.userId)
       .neq('chapter_group', null)
       .neq('chapter_group', '');
     
