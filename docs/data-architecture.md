@@ -230,3 +230,7 @@
 ## 9. 总结
 
 本系统采用了清晰的数据架构设计，通过合理的数据表结构、约束条件和关系设计，确保了数据的完整性、一致性和安全性。系统支持用户管理、课程管理、章节管理和授权管理等核心功能，能够满足在线教育平台的基本需求。
+
+## 10. 学习进度摘要
+
+`course_learning_progress` 按 `user_id + course_id + video_id` 唯一保存小程序上报的播放摘要，`video_id` 关联 `course_chapters.id`。服务端通过原子 UPSERT 保留最高播放百分比，达到 95% 后标记为已完成；详细迁移脚本见 `docs/learning-progress.sql`。

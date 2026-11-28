@@ -275,21 +275,28 @@ npm start
   sudo systemctl restart nginx
   ```
 
-## 5. SSL 证书配置（可选但推荐） 
-### 5.1 SSL 证书获取 
-- 通过 Let's Encrypt 获取免费 SSL 证书：
-  ```bash
-  sudo apt install certbot python3-certbot-nginx
-  sudo certbot --nginx -d your_domain.com
+## 5. SSL 证书配置
+### 5.1 当前生产证书管理
+- `keway.tech`、`www.keway.tech` 和 `ootd.ysssss.online` 由 root 用户的 acme.sh 管理。
+- 续期使用 TLS-ALPN 验证；验证前会暂时释放 443 端口，因此必须通过 `/usr/local/sbin/acme-renew-with-nginx-guard` 运行。
+- root crontab 的唯一续期入口为：
+  ```cron
+  56 6 * * * flock -n /tmp/acme-nginx-renew.lock /usr/local/sbin/acme-renew-with-nginx-guard >> /var/log/acme-renew.log 2>&1
   ```
-- 按照提示完成证书安装和配置
+- `certbot.timer` 已停用。历史 Certbot 配置使用不可自动化的手工 DNS-01 验证，禁止重新启用定时续期或执行 `certbot renew`。
 
-### 5.2 SSL 配置验证 
-- 验证 SSL 证书是否安装成功：访问 `https://your_domain.com`，检查浏览器是否显示安全连接
-- 配置自动续期：
+### 5.2 SSL 配置验证
+- 检查 Nginx、证书和公网入口：
   ```bash
-  sudo certbot renew --dry-run
+  sudo systemctl is-active nginx
+  sudo openssl x509 -in /etc/letsencrypt/live/keway.tech/fullchain.pem -noout -dates
+  curl -fsSI https://keway.tech/login
   ```
+- 查看下一次续期或失败原因：
+  ```bash
+  sudo tail -n 100 /var/log/acme-renew.log
+  ```
+- 若续期后网站无法访问，先执行 `sudo systemctl start nginx`，再检查 `/var/log/acme-renew.log` 和 `sudo journalctl -u nginx -n 100 --no-pager`。
 
 ## 6. 项目特性配置说明
 

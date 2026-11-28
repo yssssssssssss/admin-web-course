@@ -44,7 +44,7 @@ export async function generateMiniProgramQRCodeVerbose(
 
     // 1. 获取 access_token
     const tokenUrl = `https://api.weixin.qq.com/cgi-bin/token?grant_type=client_credential&appid=${config.appId}&secret=${config.secret}`;
-    const tokenRes = await fetch(tokenUrl);
+    const tokenRes = await fetch(tokenUrl, { signal: AbortSignal.timeout(10000) });
     const tokenData = await tokenRes.json();
 
     if (tokenData.errcode) {
@@ -58,6 +58,7 @@ export async function generateMiniProgramQRCodeVerbose(
     const qrCodeUrl = `https://api.weixin.qq.com/wxa/getwxacodeunlimit?access_token=${accessToken}`;
     const qrRes = await fetch(qrCodeUrl, {
       method: 'POST',
+      signal: AbortSignal.timeout(10000),
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         scene: scene,
@@ -126,6 +127,7 @@ export async function createLoginScene(
     ): Promise<{ ok: true; scene: string; expiresIn: number } | { ok: false; message: string }> => {
       const res = await fetch(`${apiUrl}/api/scan-login/create`, {
         method: 'POST',
+        signal: AbortSignal.timeout(10000),
         headers: { 'Content-Type': 'application/json' },
         body: requestMeta ? JSON.stringify(requestMeta) : undefined
       });
@@ -160,7 +162,9 @@ export async function createLoginScene(
     return { success: false, error: first.message };
   } catch (error) {
     console.error('创建登录场景失败:', error);
-    return { success: false, error: '创建登录场景失败' };
+    return { success: false, error: error instanceof Error && error.name === 'TimeoutError'
+      ? '创建登录场景超时，请稍后重试'
+      : '无法连接扫码登录服务，请稍后重试' };
   }
 }
 
@@ -193,10 +197,11 @@ export async function checkLoginStatus(
       if (requestMeta?.miniAppId) query.set('miniAppId', requestMeta.miniAppId);
       if (requestMeta?.wechatAppId) query.set('wechatAppId', requestMeta.wechatAppId);
 
-      const res = await fetch(`${apiUrl}/api/scan-login/status?${query.toString()}`);
+      const res = await fetch(`${apiUrl}/api/scan-login/status?${query.toString()}`, {
+        signal: AbortSignal.timeout(10000),
+      });
       const raw = await parseJsonIfPossible(res);
       const data = isObjectRecord(raw) ? raw : null;
-      console.log(`[WeChatStatus] Raw data from ${apiUrl}:`, JSON.stringify(data));
       if (!res.ok) {
         const message = (data ? readErrorMessage(data) : undefined) || `HTTP ${res.status}`;
         return { ok: false, message };

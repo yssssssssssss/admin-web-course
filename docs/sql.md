@@ -80,6 +80,26 @@ create index IF not exists idx_course_authorizations_status on public.course_aut
 
 create index IF not exists idx_course_authorizations_end_date on public.course_authorizations using btree (end_date) TABLESPACE pg_default;
 
+课程学习进度摘要表（执行前请在测试环境验证）：
+-- 完整建表、索引和原子 UPSERT 函数见 docs/learning-progress.sql
+create table public.course_learning_progress (
+  id uuid not null default gen_random_uuid(),
+  user_id uuid not null,
+  course_id uuid not null,
+  video_id uuid not null,
+  max_progress_percent numeric(5,2) not null default 0,
+  last_position_seconds numeric(10,2) not null default 0,
+  completed boolean not null default false,
+  last_viewed_at timestamp with time zone null,
+  created_at timestamp with time zone not null default timezone('utc'::text, now()),
+  updated_at timestamp with time zone not null default timezone('utc'::text, now()),
+  constraint course_learning_progress_pkey primary key (id),
+  constraint course_learning_progress_unique unique (user_id, course_id, video_id),
+  constraint course_learning_progress_user_fkey foreign key (user_id) references users (user_id) on delete cascade,
+  constraint course_learning_progress_course_fkey foreign key (course_id) references courses (course_id) on delete cascade,
+  constraint course_learning_progress_video_fkey foreign key (video_id) references course_chapters (id) on delete cascade
+) TABLESPACE pg_default;
+
 场景类别表：
 create table public.feeds_category (
   id uuid not null default gen_random_uuid (),

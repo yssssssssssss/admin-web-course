@@ -4,7 +4,7 @@ import Link from "next/link";
 import styles from "./page.module.css";
 
 export const metadata: Metadata = {
-  title: "可为AI美学 | 品牌数字门店",
+  title: "keway 可为AI美学 | 品牌数字门店",
   description: "让美学品牌的价值被看见",
 };
 
@@ -130,10 +130,10 @@ export default function RootPage() {
     <main className={styles.viewport}>
       <article className={styles.page}>
         <header className={styles.hero}>
-          <div className={styles.heroTopline}>FASHION AESTHETICS</div>
+          <div className={styles.heroTopline}>KEWAY</div>
           <div className={styles.heroContent}>
             <h1 className={styles.heroTitle}>
-              可为AI美学
+              keway 可为AI美学
               <span>品牌数字门店</span>
             </h1>
             <div className={styles.heroDescRow}>

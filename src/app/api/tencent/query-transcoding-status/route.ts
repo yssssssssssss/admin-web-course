@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { getSupabaseServiceClient } from '@/lib/supabase'
-import { describeMediaInfos } from '@/lib/tencent'
+import { describeVodMedia, describeTranscodeTask } from '@/lib/tencent-transcode-task'
 import { hasTranscodedVideoOutput, isLikelySourceVodUrl, pickBestVideoUrl } from '@/lib/tencent-video-url'
 
 export const runtime = 'nodejs'
@@ -63,7 +63,7 @@ export async function GET(request: Request) {
     if (!chapter && taskId) {
       try {
         // 直接查询腾讯云获取最新状态
-        const mediaData = await describeMediaInfos([taskId])
+        const mediaData = await describeVodMedia([taskId])
         
         // 解析媒体信息
         const mediaInfoSet = getMediaInfoSet(mediaData)
@@ -130,12 +130,28 @@ export async function GET(request: Request) {
       latestStatus === 'UPLOADING' ||
       (latestStatus === 'FINISH' && (isBlank(latestVideoUrl) || isLikelySourceVodUrl(latestVideoUrl)))
 
-    if (shouldSyncFromTencent) {
+    let progress: number | null = null
+    let task = null
+    if (latestStatus === 'PROCESSING' && chapter.transcoding_task_id) {
+      try {
+        task = await describeTranscodeTask(chapter.transcoding_task_id)
+      } catch (error) {
+        console.warn('无法读取腾讯云任务详情，回退到媒体状态', error)
+      }
+    }
+    if (task) {
+      latestStatus = task.status
+      progress = task.progress
+      if (task.status === 'FINISH') latestVideoUrl = task.videoUrl
+      latestError = task.status === 'FAILED' ? task.error : null
+    }
+
+    if (shouldSyncFromTencent && !task) {
       try {
         // 获取最新媒体信息，使用chapter的transcoding_task_id而不是taskId参数
         // 因为当使用chapterId查询时，taskId参数可能为空
         const mediaFileId = chapter.transcoding_task_id || chapter.id
-        const mediaData = await describeMediaInfos([mediaFileId])
+        const mediaData = await describeVodMedia([mediaFileId])
         
         // 解析媒体信息
         const mediaInfoSet = getMediaInfoSet(mediaData)
@@ -165,18 +181,6 @@ export async function GET(request: Request) {
               latestError = null
             }
           }
-          
-          // 如果状态有变化，更新数据库
-          if (latestStatus !== chapter.transcoding_status || latestVideoUrl !== chapter.video_url) {
-            await supabase
-              .from('course_chapters')
-              .update({
-                transcoding_status: latestStatus,
-                video_url: latestVideoUrl,
-                transcoding_error: latestError
-              })
-              .eq('id', chapter.id)
-          }
         }
       } catch (tencentError) {
         console.error('查询腾讯云转码状态失败:', tencentError)
@@ -184,10 +188,23 @@ export async function GET(request: Request) {
       }
     }
     
+    if (latestStatus !== chapter.transcoding_status || latestVideoUrl !== chapter.video_url || latestError !== chapter.transcoding_error) {
+      // 回调或替换视频可能先完成，避免旧查询覆盖新任务。
+      const { data: saved, error } = await supabase.from('course_chapters')
+        .update({ transcoding_status: latestStatus, video_url: latestVideoUrl, transcoding_error: latestError })
+        .eq('id', chapter.id)
+        .eq('transcoding_task_id', chapter.transcoding_task_id)
+        .eq('transcoding_status', chapter.transcoding_status)
+        .select('id')
+        .maybeSingle()
+      if (error || !saved) return NextResponse.json({ error: '章节状态已变化或未能同步，请刷新' }, { status: error ? 500 : 409 })
+    }
+
     return NextResponse.json({
       success: true,
       data: {
         chapter_id: chapter.id,
+        transcoding_progress: latestStatus === 'FINISH' ? 100 : progress,
         title: chapter.title,
         video_url: latestVideoUrl,
         transcoding_status: latestStatus,

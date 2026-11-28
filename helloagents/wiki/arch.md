@@ -33,5 +33,7 @@ sequenceDiagram
 ```
 
 ## 重大架构决策
-当前暂无需要记录的架构级 ADR。
-
+| adr_id | title | date | status | affected_modules | details |
+|--------|-------|------|--------|------------------|---------|
+| ADR-001 | 小程序采集、服务端保存学习进度 | 2026-07-12 | ✅已采纳 | 小程序、学习进度 API、教师后台 | [方案设计](../history/2026-07/202607122130_course-learning-progress/how.md#adr-001-进度由小程序采集后台服务端保存) |
+| ADR-002 | 只保存进度摘要 | 2026-07-12 | ✅已采纳 | 学习进度 API、Supabase | [方案设计](../history/2026-07/202607122130_course-learning-progress/how.md#adr-002-只存进度摘要不存播放事件明细) |

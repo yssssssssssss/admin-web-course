@@ -61,3 +61,18 @@
 }
 ```
 
+### learning-progress
+
+#### [GET] /api/learning-progress/courses
+**描述:** 获取当前教师可查看学习进度的课程；配置的超级管理员可获取全部课程。
+
+#### [POST] /api/learning-progress/report（OOTD 后端）
+**描述:** OOTD 小程序后端接收学生播放位置并写入共享 Supabase。使用 OOTD App Session Bearer token，不由本管理后台提供该写接口。
+
+#### [GET] /api/courses/[courseId]/learning-progress
+**描述:** 教师查看课程学习概览和授权学生摘要。仅课程所有者可访问；配置 `LEARNING_PROGRESS_SUPER_ADMIN_USER_IDS` 的用户可跨课程访问。
+
+**请求参数:** `page`、`pageSize`、`q`（学生姓名搜索）。
+
+#### [GET] /api/courses/[courseId]/users/[userId]/learning-progress
+**描述:** 教师查看某个有效授权学生的逐视频进度明细。仅课程所有者可访问；配置的超级管理员可跨课程访问。

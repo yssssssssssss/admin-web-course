@@ -10,6 +10,7 @@ import {
   Shield, 
   Share2,
   QrCode,
+  ChartNoAxesCombined,
   Settings, 
   ChevronRight 
 } from "lucide-react";
@@ -24,6 +25,7 @@ type NavItem = {
 const primaryNav: NavItem[] = [
   { label: "官网", href: "/home", description: "参数配置与实时预览", icon: LayoutDashboard },
   { label: "课程", href: "/course-catalog", description: "章节与视频管理", icon: Film },
+  { label: "学习进度", href: "/learning-progress", description: "学生观看情况", icon: ChartNoAxesCombined },
   { label: "用户授权", href: "/course-authorization", description: "课程授权管理", icon: Shield },
   { label: "小程序授权", href: "/wechat-authorizations", description: "客户扫码授权", icon: QrCode },
   { label: "圈子活动", href: "/community", description: "活动配置与预览", icon: Users },

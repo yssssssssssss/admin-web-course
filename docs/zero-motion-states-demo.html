@@ -1,0 +1,502 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Zero Motion States Demo</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f6f7f9;
+      --surface: #ffffff;
+      --text: #11141a;
+      --muted: #6f7680;
+      --line: #dfe3e8;
+      --soft: #f3f3f3;
+      --hover: #f3f5f7;
+      --yellow: #cdab18;
+      --green: #09ae28;
+      --red: #ff3434;
+      --shadow-soft: 0 3px 6px rgba(0, 0, 0, 0.04), 0 4px 80px 8px rgba(0, 0, 0, 0.04), 0 0 1px rgba(0, 0, 0, 0.2);
+      font-family: "PingFang SC", "PingFang-SC", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      min-height: 100vh;
+      margin: 0;
+      display: grid;
+      place-items: center;
+      background: var(--bg);
+      color: var(--text);
+    }
+
+    button {
+      border: 0;
+      padding: 0;
+      font: inherit;
+      color: inherit;
+      background: transparent;
+      cursor: pointer;
+    }
+
+    .stage {
+      width: min(920px, calc(100vw - 40px));
+      display: grid;
+      gap: 48px;
+      padding: 56px 0;
+    }
+
+    .demo-row {
+      display: grid;
+      grid-template-columns: 160px minmax(0, 1fr);
+      gap: 28px;
+      align-items: start;
+    }
+
+    .demo-title {
+      margin: 8px 0 0;
+      font-size: 14px;
+      font-weight: 650;
+      letter-spacing: 0;
+    }
+
+    .demo-note {
+      margin: 8px 0 0;
+      color: var(--muted);
+      font-size: 12px;
+      line-height: 1.5;
+    }
+
+    .canvas {
+      min-height: 160px;
+      position: relative;
+      border-top: 1px solid var(--line);
+      padding-top: 32px;
+    }
+
+    .info-motion {
+      width: 583px;
+      height: 38px;
+      position: relative;
+      transition: width 360ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
+
+    .info-motion .assignment {
+      width: 366px;
+      height: 38px;
+      position: absolute;
+      top: 0;
+      left: 0;
+      transition: width 360ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
+
+    .pill-frame {
+      height: 38px;
+      border-radius: 0;
+      background: var(--surface);
+      box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.16);
+    }
+
+    .label {
+      position: absolute;
+      top: 10px;
+      left: 13px;
+      font-size: 12px;
+      font-weight: 500;
+      line-height: 17px;
+      white-space: nowrap;
+    }
+
+    .continue {
+      width: 88px;
+      height: 30px;
+      position: absolute;
+      top: 4px;
+      right: 5px;
+      border-radius: 36px;
+      display: grid;
+      place-items: center;
+      background: #000;
+      color: #fff;
+      font-size: 12px;
+      font-weight: 500;
+      line-height: 17px;
+      white-space: nowrap;
+    }
+
+    .stats-strip {
+      width: 185px;
+      height: 26px;
+      position: absolute;
+      top: 6px;
+      left: 79px;
+      border-radius: 25px;
+      background: var(--soft);
+      overflow: hidden;
+      transition:
+        width 360ms cubic-bezier(0.2, 0.8, 0.2, 1),
+        transform 360ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
+
+    .stat-full,
+    .stat-compact {
+      position: absolute;
+      font-size: 12px;
+      font-weight: 500;
+      line-height: 17px;
+      white-space: nowrap;
+      transition:
+        opacity 160ms ease,
+        transform 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
+
+    .pending { color: var(--yellow); }
+    .accepted { color: var(--green); }
+    .rejected { color: var(--red); }
+
+    .stat-full {
+      top: 4px;
+      opacity: 1;
+    }
+
+    .stat-full.pending { left: 9px; }
+    .stat-full.accepted { left: 70px; }
+    .stat-full.rejected { left: 127px; }
+
+    .stat-compact {
+      top: 5px;
+      display: flex;
+      gap: 5px;
+      align-items: center;
+      opacity: 0;
+      transform: translateX(8px);
+    }
+
+    .stat-compact::before {
+      content: "";
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+
+    .stat-compact.pending { left: 12px; }
+    .stat-compact.accepted { left: 45px; }
+    .stat-compact.rejected { left: 75px; }
+
+    .action {
+      width: 83px;
+      height: 38px;
+      position: absolute;
+      top: 0;
+      display: grid;
+      place-items: center;
+      background: var(--surface);
+      box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.16);
+      font-size: 12px;
+      font-weight: 650;
+      line-height: 17px;
+      white-space: nowrap;
+      transition: left 360ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
+
+    .invite {
+      width: 106px;
+    }
+
+    .generate {
+      left: 380px;
+    }
+
+    .invite {
+      left: 477px;
+    }
+
+    .info-motion.is-collapsed {
+      width: 505px;
+    }
+
+    .info-motion.is-collapsed .assignment {
+      width: 288px;
+    }
+
+    .info-motion.is-collapsed .stats-strip {
+      width: 108px;
+    }
+
+    .info-motion.is-collapsed .stat-full {
+      opacity: 0;
+      transform: translateX(-8px);
+    }
+
+    .info-motion.is-collapsed .stat-compact {
+      opacity: 1;
+      transform: translateX(0);
+    }
+
+    .info-motion.is-collapsed .generate {
+      left: 302px;
+    }
+
+    .info-motion.is-collapsed .invite {
+      left: 399px;
+    }
+
+    .dropdown-motion {
+      width: 215px;
+      height: 41px;
+      position: relative;
+      transition: height 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
+
+    .dropdown-trigger {
+      width: 215px;
+      height: 41px;
+      position: relative;
+      display: block;
+      background: var(--surface);
+      box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.16);
+    }
+
+    .dropdown-trigger:focus-visible {
+      outline: 2px solid #11141a;
+      outline-offset: 3px;
+    }
+
+    .drop-label {
+      position: absolute;
+      top: 11px;
+      font-size: 14px;
+      line-height: 20px;
+      white-space: nowrap;
+    }
+
+    .drop-label.primary {
+      left: 15px;
+      font-weight: 650;
+    }
+
+    .drop-label.secondary {
+      left: 121px;
+      color: #9e9e9e;
+      font-weight: 400;
+    }
+
+    .divider {
+      width: 1px;
+      height: 7px;
+      position: absolute;
+      top: 18px;
+      left: 107px;
+      background: #d9d9d9;
+    }
+
+    .chevron {
+      width: 14px;
+      height: 14px;
+      position: absolute;
+      top: 14px;
+      left: 79px;
+      transition: transform 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
+
+    .chevron::before,
+    .chevron::after {
+      content: "";
+      width: 8px;
+      height: 2px;
+      position: absolute;
+      top: 7px;
+      background: #11141a;
+      border-radius: 999px;
+    }
+
+    .chevron::before {
+      left: 1px;
+      transform: rotate(45deg);
+    }
+
+    .chevron::after {
+      right: 1px;
+      transform: rotate(-45deg);
+    }
+
+    .chevron.secondary {
+      left: 185px;
+    }
+
+    .menu {
+      width: 124px;
+      height: 92px;
+      position: absolute;
+      top: 47px;
+      left: 0;
+      padding: 4px;
+      border-radius: 8px;
+      background: var(--surface);
+      box-shadow: var(--shadow-soft);
+      opacity: 0;
+      pointer-events: none;
+      transform: translateY(-8px) scaleY(0.92);
+      transform-origin: top left;
+      transition:
+        opacity 180ms ease,
+        transform 260ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
+
+    .menu-inner {
+      width: 116px;
+      overflow: hidden;
+      border-radius: 4px;
+      background: var(--surface);
+    }
+
+    .menu-item {
+      height: 28px;
+      display: flex;
+      gap: 4px;
+      align-items: center;
+      padding: 4px 8px;
+      color: #11141a;
+      font-size: 12px;
+      line-height: 18px;
+      white-space: nowrap;
+    }
+
+    .menu-item.is-active {
+      border-radius: 4px;
+      background: var(--hover);
+      font-weight: 650;
+    }
+
+    .dropdown-motion.is-open {
+      height: 139px;
+    }
+
+    .dropdown-motion.is-open .menu {
+      opacity: 1;
+      pointer-events: auto;
+      transform: translateY(0) scaleY(1);
+    }
+
+    .dropdown-motion.is-open .chevron.primary {
+      transform: rotate(180deg);
+    }
+
+    @media (max-width: 760px) {
+      .stage {
+        width: calc(100vw - 24px);
+        padding: 32px 0;
+      }
+
+      .demo-row {
+        grid-template-columns: 1fr;
+        gap: 14px;
+      }
+
+      .canvas {
+        overflow-x: auto;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main class="stage">
+    <section class="demo-row" aria-labelledby="info-title">
+      <div>
+        <h1 class="demo-title" id="info-title">信息动效组件</h1>
+        <p class="demo-note" id="info-note">默认展开，3 秒后收起，悬停恢复展开。</p>
+      </div>
+      <div class="canvas">
+        <div class="info-motion" data-node-id="6:1478" data-name="信息展开状态" aria-describedby="info-note">
+          <div class="assignment" data-node-id="6:106">
+            <div class="pill-frame" data-node-id="6:107"></div>
+            <span class="label" data-node-id="6:108">指派域产品</span>
+            <span class="continue" data-node-id="6:109">继续指派 &gt;</span>
+            <span class="stats-strip" data-node-id="6:112">
+              <span class="stat-full pending" data-node-id="6:114">待确认 2</span>
+              <span class="stat-full accepted" data-node-id="6:115">已接受 1</span>
+              <span class="stat-full rejected" data-node-id="6:113">已拒绝 3</span>
+              <span class="stat-compact pending" data-node-id="6:167">2</span>
+              <span class="stat-compact accepted" data-node-id="6:171">1</span>
+              <span class="stat-compact rejected" data-node-id="6:170">3</span>
+            </span>
+          </div>
+          <span class="action generate" data-node-id="6:143">生成PRD</span>
+          <span class="action invite" data-node-id="6:103">邀请主架构 &gt;</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="demo-row" aria-labelledby="dropdown-title">
+      <div>
+        <h2 class="demo-title" id="dropdown-title">下拉动效组件</h2>
+        <p class="demo-note">默认收起，点击切换展开与收起。</p>
+      </div>
+      <div class="canvas">
+        <div class="dropdown-motion" data-node-id="6:1480" data-name="下拉收起状态">
+          <button class="dropdown-trigger" type="button" aria-expanded="false" aria-controls="domain-menu">
+            <span class="drop-label primary" data-node-id="6:1426">商品中心</span>
+            <span class="divider" data-node-id="6:1427"></span>
+            <span class="drop-label secondary" data-node-id="6:1428">场域视图</span>
+            <span class="chevron primary" aria-hidden="true" data-node-id="6:1432"></span>
+            <span class="chevron secondary" aria-hidden="true" data-node-id="6:1433"></span>
+          </button>
+          <div class="menu" id="domain-menu" data-node-id="6:1463">
+            <div class="menu-inner" data-node-id="6:1452">
+              <div class="menu-item is-active" data-node-id="6:1453"><span>•</span><span>商品中心</span></div>
+              <div class="menu-item" data-node-id="6:1456"><span>•</span><span>数据域</span></div>
+              <div class="menu-item" data-node-id="6:1459"><span>•</span><span>自营开发生态域</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const infoMotion = document.querySelector(".info-motion");
+    const dropdownMotion = document.querySelector(".dropdown-motion");
+    const dropdownTrigger = document.querySelector(".dropdown-trigger");
+
+    let infoAutoCollapsed = false;
+    let infoHovering = false;
+
+    window.setTimeout(() => {
+      infoAutoCollapsed = true;
+      if (!infoHovering) {
+        infoMotion.classList.add("is-collapsed");
+        infoMotion.dataset.nodeId = "6:1479";
+        infoMotion.dataset.name = "信息收起状态";
+      }
+    }, 3000);
+
+    infoMotion.addEventListener("mouseenter", () => {
+      infoHovering = true;
+      infoMotion.classList.remove("is-collapsed");
+      infoMotion.dataset.nodeId = "6:1478";
+      infoMotion.dataset.name = "信息展开状态";
+    });
+
+    infoMotion.addEventListener("mouseleave", () => {
+      infoHovering = false;
+      if (infoAutoCollapsed) {
+        infoMotion.classList.add("is-collapsed");
+        infoMotion.dataset.nodeId = "6:1479";
+        infoMotion.dataset.name = "信息收起状态";
+      }
+    });
+
+    dropdownTrigger.addEventListener("click", () => {
+      const isOpen = dropdownMotion.classList.toggle("is-open");
+      dropdownTrigger.setAttribute("aria-expanded", String(isOpen));
+      dropdownMotion.dataset.nodeId = isOpen ? "6:1481" : "6:1480";
+      dropdownMotion.dataset.name = isOpen ? "下拉展开状态" : "下拉收起状态";
+    });
+  </script>
+</body>
+</html>

@@ -25,6 +25,7 @@
 | auth-session | 登录与会话（Cookie/JWT） | ✅稳定 | [modules/auth-session.md](modules/auth-session.md) |
 | cases | 案例管理与 API | ✅稳定 | [modules/cases.md](modules/cases.md) |
 | home-config | 官网参数配置与预览 | 🚧开发中 | [modules/home-config.md](modules/home-config.md) |
+| learning-progress | 学生课程播放进度与教师统计 | 🧪待联调 | [modules/learning-progress.md](modules/learning-progress.md) |
 
 ---
 
@@ -34,4 +35,3 @@
 - [API 手册](api.md)
 - [数据模型](data.md)
 - [变更历史](../history/index.md)
-

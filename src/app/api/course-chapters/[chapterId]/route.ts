@@ -18,6 +18,8 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ ch
     title?: string
     description?: string
     cover_image_url?: string | null
+    transcoding_task_id?: string
+    transcoding_status?: string
     video_url?: string | null
     chapter_group?: string
     chapter_number?: number
@@ -33,6 +35,11 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ ch
     description: body.description,
     cover_image_url: body.cover_image_url,
     video_url: body.video_url,
+    ...(body.video_url && body.transcoding_status === 'PROCESSING' && body.transcoding_task_id ? {
+      transcoding_task_id: body.transcoding_task_id,
+      transcoding_status: 'PROCESSING',
+      transcoding_error: null,
+    } : {}),
     chapter_group: body.chapter_group,
     chapter_number: body.chapter_number,
     category_id: body.category_id

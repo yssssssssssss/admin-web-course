@@ -25,8 +25,7 @@
   margin: 0 auto;
   background: var(--landing-paper);
   color: var(--landing-ink);
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
-    "Hiragino Sans GB", "Microsoft YaHei", Arial, sans-serif;
+  font-family: "Microsoft YaHei", "微软雅黑", Arial, sans-serif;
   letter-spacing: 0;
 }
 
@@ -63,28 +62,17 @@
   top: 34px;
   left: max(24px, calc((100vw - 1120px) / 2));
   right: max(24px, calc((100vw - 1120px) / 2));
-  display: flex;
-  align-items: center;
-  gap: 12px;
   color: rgba(255, 255, 255, 0.82);
-  font-size: 11px;
+  font-size: 16px;
   font-weight: 700;
   letter-spacing: 0.08em;
-}
-
-.heroTopline::before {
-  content: "";
-  width: 42px;
-  height: 2px;
-  background: var(--landing-accent);
-  flex: 0 0 auto;
 }
 
 .heroTitle {
   display: grid;
   gap: 2px;
   margin: 0;
-  font-family: Georgia, "Times New Roman", serif;
+  font-family: "Microsoft YaHei", "微软雅黑", Arial, sans-serif;
   font-size: clamp(48px, 7.2vw, 112px);
   line-height: 0.96;
   font-weight: 700;
@@ -429,7 +417,8 @@
 .quote {
   margin: 28px 0 0;
   color: rgba(255, 255, 255, 0.62);
-  font-family: Georgia, "Times New Roman", serif;
+  font-family: Georgia, "Times New Roman", "Microsoft YaHei", "微软雅黑",
+    sans-serif;
   font-size: 17px;
   line-height: 1.45;
 }
@@ -445,7 +434,8 @@
 .connectTitle {
   margin: 0 0 8px;
   white-space: pre-line;
-  font-family: Georgia, "Times New Roman", serif;
+  font-family: Georgia, "Times New Roman", "Microsoft YaHei", "微软雅黑",
+    sans-serif;
   font-size: 44px;
   line-height: 0.96;
   font-weight: 800;

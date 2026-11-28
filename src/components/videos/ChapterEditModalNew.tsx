@@ -1,6 +1,8 @@
 "use client";
 
-import React, { useState, useRef, useEffect, useCallback } from 'react';
+import { describeVodUploadError } from '@/lib/vod-upload-error';
+import { extractVideoFirstFrame } from '@/lib/video-cover';
+import React, { useState, useRef, useEffect } from 'react';
 
 // 定义章节数据类型
 interface ChapterData {
@@ -41,15 +43,17 @@ const ChapterEditModal: React.FC<ChapterEditModalProps> = ({
   const [formData, setFormData] = useState<ChapterData>(chapter || {} as ChapterData);
   const [originalFormData, setOriginalFormData] = useState<ChapterData>(chapter || {} as ChapterData);
   const [newCoverUrl, setNewCoverUrl] = useState<string | null>(null);
+  const [coverSource, setCoverSource] = useState<File | null>(null);
   const [newVideoUrl, setNewVideoUrl] = useState<string | null>(null);
   const [isUploading, setIsUploading] = useState(false);
+  const videoTransfer = useRef<{ cancel(): void } | null>(null);
+  const [canCancelVideo, setCanCancelVideo] = useState(false);
   const [uploadProgress, setUploadProgress] = useState(0);
   const [errors, setErrors] = useState<FormErrors>({});
   const [isSaving, setIsSaving] = useState(false);
   // 转码状态管理
   const [transcodingTaskId, setTranscodingTaskId] = useState<string>(chapter?.transcoding_task_id || '');
   const [transcodingStatus, setTranscodingStatus] = useState<string>(chapter?.transcoding_status || 'FINISH');
-  const [newVideoIsMp4, setNewVideoIsMp4] = useState<boolean>(chapter?.video_url?.toLowerCase().endsWith('.mp4') || true);
 
   // 文件输入引用
   const coverFileInputRef = useRef<HTMLInputElement>(null);
@@ -60,6 +64,7 @@ const ChapterEditModal: React.FC<ChapterEditModalProps> = ({
     if (chapter) {
       setFormData(chapter);
       setOriginalFormData(chapter); // 保存原始数据用于比较
+      setCoverSource(null);
       setNewCoverUrl(null);
       setNewVideoUrl(null);
       setUploadProgress(0);
@@ -68,180 +73,17 @@ const ChapterEditModal: React.FC<ChapterEditModalProps> = ({
       // 更新转码状态相关变量
       setTranscodingTaskId(chapter.transcoding_task_id || '');
       setTranscodingStatus(chapter.transcoding_status || 'FINISH');
-      setNewVideoIsMp4(chapter.video_url?.toLowerCase().endsWith('.mp4') || true);
     }
   }, [chapter]);
 
-  // 从视频文件中提取第一帧作为封面图片
-  const extractVideoFirstFrame = useCallback(async (videoFile: File): Promise<string | null> => {
-    return new Promise((resolve) => {
-      console.log('开始提取视频首帧，文件名:', videoFile.name, '大小:', videoFile.size, '字节');
-
-      // 创建视频元素
-      const video = document.createElement('video');
-      video.crossOrigin = 'anonymous'; // 处理跨域问题
-      video.preload = 'auto'; // 预加载所有数据
-      video.muted = true; // 静音播放，避免自动播放限制
-      video.playsInline = true; // 内联播放
-
-      // 使用URL.createObjectURL创建视频的临时URL
-      const videoUrl = URL.createObjectURL(videoFile);
-      console.log('创建视频临时URL成功:', videoUrl);
-
-      // 设置超时时间（10秒，增加超时时间以适应生产环境）
-      const timeoutId = setTimeout(() => {
-        console.error('提取视频首帧超时，已超过10秒');
-        video.pause();
-        video.src = '';
-        URL.revokeObjectURL(videoUrl);
-        resolve(null);
-      }, 10000);
-
-      // 监听视频加载开始事件
-      video.onloadstart = () => {
-        console.log('视频开始加载');
-      };
-
-      // 监听视频加载进度事件
-      video.onprogress = (event) => {
-        if (event.total) {
-          const progress = (event.loaded / event.total) * 100;
-          console.log('视频加载进度:', progress.toFixed(2), '%');
-        }
-      };
-
-      // 监听视频可以播放事件
-      video.oncanplay = () => {
-        console.log('视频可以播放了');
-        // 尝试将视频定位到0.1秒，避免第一帧可能是黑色的情况
-        video.currentTime = Math.min(0.1, video.duration / 2);
-      };
-
-      // 监听视频定位完成事件
-      video.onseeked = () => {
-        console.log('视频定位完成，当前时间:', video.currentTime, '秒');
-        // 现在视频已经定位到指定时间，可以绘制帧了
-        try {
-          // 创建画布元素
-          const canvas = document.createElement('canvas');
-
-          // 设置画布尺寸与视频尺寸相同
-          canvas.width = video.videoWidth;
-          canvas.height = video.videoHeight;
-          console.log('视频尺寸:', canvas.width, 'x', canvas.height);
-
-          // 在画布上绘制视频帧
-          const ctx = canvas.getContext('2d');
-          if (ctx) {
-            ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-
-            // 检查绘制的图像是否全黑
-            const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
-            const data = imageData.data;
-            let isBlack = true;
-            let pixelCount = 0;
-            let nonBlackPixelCount = 0;
-
-            for (let i = 0; i < data.length; i += 4) {
-              const r = data[i];
-              const g = data[i + 1];
-              const b = data[i + 2];
-              pixelCount++;
-              // 如果有任何一个像素不是黑色（RGB值大于10），则不是全黑图像
-              if (r > 10 || g > 10 || b > 10) {
-                nonBlackPixelCount++;
-                isBlack = false;
-                break;
-              }
-            }
-
-            console.log('黑色像素检测结果: 总像素数:', pixelCount, '非黑色像素数:', nonBlackPixelCount, '是否全黑:', isBlack);
-
-            if (isBlack) {
-              console.warn('提取的帧是黑色的，尝试定位到0.5秒');
-              // 如果是黑色，尝试定位到0.5秒
-              video.currentTime = Math.min(0.5, video.duration / 2);
-              return; // 等待下一次seeked事件
-            }
-
-            // 将画布内容转换为base64编码的图片数据URL
-            const imageDataUrl = canvas.toDataURL('image/jpeg', 0.8);
-            console.log('成功提取视频帧，尺寸:', canvas.width, 'x', canvas.height, '数据URL长度:', imageDataUrl.length, '字符');
-
-            // 释放视频资源
-            clearTimeout(timeoutId);
-            video.pause();
-            video.src = '';
-            URL.revokeObjectURL(videoUrl);
-
-            resolve(imageDataUrl);
-          } else {
-            console.error('无法获取画布上下文');
-            clearTimeout(timeoutId);
-            video.pause();
-            video.src = '';
-            URL.revokeObjectURL(videoUrl);
-            resolve(null);
-          }
-        } catch (error) {
-          console.error('提取视频首帧失败:', error instanceof Error ? error.message : error);
-          clearTimeout(timeoutId);
-          video.pause();
-          video.src = '';
-          URL.revokeObjectURL(videoUrl);
-          resolve(null);
-        }
-      };
-
-      // 监听视频播放事件
-      video.onplay = () => {
-        console.log('视频开始播放');
-      };
-
-      // 监听视频暂停事件
-      video.onpause = () => {
-        console.log('视频暂停');
-      };
-
-      // 监听视频结束事件
-      video.onended = () => {
-        console.log('视频播放结束');
-      };
-
-      // 监听视频加载错误事件
-      video.onerror = (event) => {
-        console.error('视频加载失败，事件:', event, '错误代码:', video.error?.code, '错误消息:', video.error?.message);
-        clearTimeout(timeoutId);
-        video.pause();
-        video.src = '';
-        URL.revokeObjectURL(videoUrl);
-        resolve(null);
-      };
-
-      // 设置视频源并加载
-      try {
-        video.src = videoUrl;
-        console.log('设置视频源成功');
-
-        // 尝试播放视频，以确保视频能够正确加载
-        const playPromise = video.play();
-        if (playPromise !== undefined) {
-          playPromise.then(() => {
-            console.log('视频播放成功');
-          }).catch((error) => {
-            console.warn('视频自动播放失败（可能是浏览器限制），但继续尝试提取帧:', error instanceof Error ? error.message : error);
-            // 即使自动播放失败，也要继续尝试提取帧
-          });
-        }
-      } catch (error) {
-        console.error('设置视频源或播放失败:', error instanceof Error ? error.message : error);
-        clearTimeout(timeoutId);
-        video.src = '';
-        URL.revokeObjectURL(videoUrl);
-        resolve(null);
-      }
+  useEffect(() => {
+    if (!isOpen || !coverSource) return;
+    const controller = new AbortController();
+    void extractVideoFirstFrame(coverSource, controller.signal).then(image => {
+      if (image && !controller.signal.aborted) setNewCoverUrl(image);
     });
-  }, []);
+    return () => controller.abort();
+  }, [isOpen, coverSource]);
 
   // 组件卸载时清理内存
   useEffect(() => {
@@ -293,6 +135,7 @@ const ChapterEditModal: React.FC<ChapterEditModalProps> = ({
     }
 
     // 这里只是预览功能，实际上传逻辑需要根据后端API调整
+    setCoverSource(null);
     const reader = new FileReader();
     reader.onloadstart = () => {
       setIsUploading(true);
@@ -369,55 +212,28 @@ const ChapterEditModal: React.FC<ChapterEditModalProps> = ({
 
     setIsUploading(true);
     setUploadProgress(0);
+    let transfer: { cancel(): void } | undefined;
 
     try {
-      // 步骤1: 格式判断
-      const isMp4 = file.name.toLowerCase().endsWith('.mp4');
-      console.log('视频格式判断结果:', isMp4 ? 'MP4 (标准转码)' : '其他格式 (需转码)');
-
-      // 保存视频格式信息
-      setNewVideoIsMp4(isMp4);
-
-      // 使用腾讯云点播SDK上传
       const TcVod = (await import("vod-js-sdk-v6")).default;
-      const tcVod = new TcVod({
-        getSignature: fetchUploadSignature,
-      });
-
-      // 步骤2: 所有视频统一走标准转码，避免高码率源片直接入库
-      const procedureParam = 'transcodeMP4';
-
-      // 生成唯一SessionContext作为回调匹配标识
-      const sessionContext = `upload_${Date.now()}_${Math.random().toString(36).substring(2, 10)}`;
-      console.log('章节编辑视频上传配置:', {
-        fileName: file.name,
-        fileType: file.type,
-        isMp4,
-        procedure: procedureParam,
-        sessionContext
-      });
-
-      const uploader = tcVod.upload({
-        mediaFile: file,
-        mediaName: file.name,
-        // 所有格式使用转码任务流
-        procedure: procedureParam, // 转码任务流模板，输出720p MP4
-        SessionContext: sessionContext, // 用于回调匹配的唯一标识
-        sessionContext: sessionContext, // 用于回调匹配的唯一标识
-      } as any);
-
+      const tcVod = new TcVod({ getSignature: fetchUploadSignature });
+      const uploader = tcVod.upload({ mediaFile: file, mediaName: file.name });
+      transfer = uploader;
+      videoTransfer.current = uploader;
       // 监听上传进度
       uploader.on("media_progress", (info: { percent: number }) => {
-        setUploadProgress(Math.round((info.percent || 0) * 100));
+        if (videoTransfer.current !== uploader) return;
+        setCanCancelVideo(true);
+        setUploadProgress(Math.min(99, Math.round((info.percent || 0) * 100)));
       });
 
       // 等待上传完成，获取临时播放地址
       const result = await uploader.done();
 
-      // 保存转码任务ID，优先使用腾讯云返回的fileId，其次使用sessionContext
-      // fileId是腾讯云媒体文件的唯一标识，用于后续查询媒体信息
-      const finalTranscodingTaskId = result.fileId || sessionContext || `edit_${Date.now()}_fallback`;
-      setTranscodingTaskId(finalTranscodingTaskId);
+      if (videoTransfer.current !== uploader) return;
+      setCanCancelVideo(false);
+      setUploadProgress(100);
+      setTranscodingTaskId(result.fileId);
       // 设置转码状态
       setTranscodingStatus('PROCESSING');
 
@@ -463,32 +279,20 @@ const ChapterEditModal: React.FC<ChapterEditModalProps> = ({
         console.warn('未获取到正式云点播URL，MediaInfoSet不存在或为空');
       }
 
-      // 自动提取视频第一帧作为封面
-      extractVideoFirstFrame(file).then((imageDataUrl) => {
-        if (imageDataUrl) {
-          console.log('成功自动提取视频首帧作为封面图片');
-          setNewCoverUrl(imageDataUrl);
-        } else {
-          console.warn('未能提取视频首帧，将使用默认封面或用户手动上传');
-        }
-      }).catch((error) => {
-        console.error('提取视频首帧过程中发生异常:', error);
-      });
-
+      setCoverSource(file);
     } catch (error) {
-      console.error('视频上传失败:', error);
-      alert('视频上传失败，请重试');
+      if (transfer && videoTransfer.current !== transfer) return;
+      alert(`视频上传失败：${describeVodUploadError(error)}`);
       // 重置转码状态
       setTranscodingStatus('FINISH');
       setTranscodingTaskId('');
-      setNewVideoIsMp4(true);
     } finally {
-      setIsUploading(false);
-      setUploadProgress(0);
-
-      // 重置input
-      if (videoFileInputRef.current) {
-        videoFileInputRef.current.value = '';
+      if (!transfer || videoTransfer.current === transfer) {
+        videoTransfer.current = null;
+        setCanCancelVideo(false);
+        setIsUploading(false);
+        setUploadProgress(0);
+        if (videoFileInputRef.current) videoFileInputRef.current.value = '';
       }
     }
   };
@@ -568,7 +372,6 @@ const ChapterEditModal: React.FC<ChapterEditModalProps> = ({
 
       // 调用保存回调
       await onSave(updateData);
-      onClose();
     } catch (error) {
       console.error('保存失败:', error);
       alert('保存失败，请稍后重试');
@@ -582,7 +385,8 @@ const ChapterEditModal: React.FC<ChapterEditModalProps> = ({
       <div className="bg-slate-800 text-white rounded-lg w-full max-w-3xl max-h-[90vh] overflow-y-auto relative">
         {/* 关闭按钮 */}
         <button
-          onClick={onClose}
+          onClick={handleCancel}
+          disabled={isUploading || isSaving}
           className="absolute top-3 right-3 bg-slate-800 rounded-full p-1 shadow-lg text-slate-300 z-10 hover:bg-slate-700 transition-colors"
         >
           ✕
@@ -742,12 +546,14 @@ const ChapterEditModal: React.FC<ChapterEditModalProps> = ({
                           className="absolute top-2 right-2 bg-black bg-opacity-50 text-white p-1 rounded-full hover:bg-opacity-70 transition-all"
                           onClick={() => {
                             URL.revokeObjectURL(newVideoUrl);
+                            setCoverSource(null);
                             setNewVideoUrl(null);
                           }}
                         >
                           ✕
                         </button>
                       </div>
+                      <p role="status" className="mt-2 text-xs text-green-300">视频已上传，保存后可在章节列表查看转码进度。</p>
                       <p className="text-xs text-slate-400 mt-2 break-all">
                         {newVideoUrl.length > 50 ? newVideoUrl.substring(0, 50) + '...' : newVideoUrl}
                       </p>
@@ -771,15 +577,16 @@ const ChapterEditModal: React.FC<ChapterEditModalProps> = ({
                             ></div>
                           </div>
                           <p className="text-xs text-slate-300 mt-2">{uploadProgress}%</p>
-                          <button
-                            className="mt-4 text-xs text-blue-400 hover:underline"
-                            onClick={() => {
+                          {canCancelVideo && (
+                            <button type="button" className="mt-4 text-xs text-blue-400 hover:underline" onClick={() => {
+                              videoTransfer.current?.cancel();
+                              videoTransfer.current = null;
+                              setCanCancelVideo(false);
                               setIsUploading(false);
                               setUploadProgress(0);
-                            }}
-                          >
-                            取消上传
-                          </button>
+                              if (videoFileInputRef.current) videoFileInputRef.current.value = '';
+                            }}>取消上传</button>
+                          )}
                         </div>
                       ) : (
                         <p
@@ -800,7 +607,7 @@ const ChapterEditModal: React.FC<ChapterEditModalProps> = ({
               <button
                 type="button"
                 onClick={handleCancel}
-                disabled={isSaving}
+                disabled={isSaving || isUploading}
                 className={`rounded-lg border border-slate-600 bg-slate-700 px-5 py-2.5 font-medium text-white transition-all duration-300 ${isSaving ? 'border-slate-700 bg-slate-800 text-slate-500 cursor-not-allowed' : 'border-slate-600 hover:bg-slate-600'}`}
               >
                 取消

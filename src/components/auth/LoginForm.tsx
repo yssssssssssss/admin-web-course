@@ -22,6 +22,15 @@ export function LoginForm({ miniApps }: LoginFormProps) {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
+  const [choices, setChoices] = useState<MiniAppInfo[]>([]);
+  const [selectedApp, setSelectedApp] = useState<MiniAppInfo | null>(null);
+
+  const editCredentials = () => {
+    setChoices([]);
+    setSelectedApp(null);
+    setError("");
+  };
+
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     setLoading(true);
@@ -32,11 +41,16 @@ export function LoginForm({ miniApps }: LoginFormProps) {
         headers: {
           "Content-Type": "application/json",
         },
-        body: JSON.stringify({ username, password }),
+        body: JSON.stringify({ username, password, ...(selectedApp && { appId: selectedApp.id }) }),
       });
       const data = await response.json();
       if (!response.ok) {
         throw new Error(data.error || "登录失败");
+      }
+      if (data.requiresAppSelection) {
+        setChoices(data.choices);
+        setSelectedApp(null);
+        return;
       }
       router.push("/home");
       router.refresh();
@@ -55,8 +69,9 @@ export function LoginForm({ miniApps }: LoginFormProps) {
           <div className="space-y-2">
             <label className="block text-sm font-semibold text-muted">小程序登录</label>
             <select
+              disabled={loading}
               value={miniApps.some((app) => app.id === activeTab) ? activeTab : ""}
-              onChange={(event) => setActiveTab(event.target.value)}
+              onChange={(event) => { editCredentials(); setActiveTab(event.target.value); }}
               className="w-full rounded-xl border border-gray-700 bg-gray-800/50 px-4 py-3 text-sm text-white focus:border-green-500 focus:outline-none"
             >
               <option value="">请选择小程序</option>
@@ -70,6 +85,7 @@ export function LoginForm({ miniApps }: LoginFormProps) {
         )}
         <button
           type="button"
+          disabled={loading}
           onClick={() => setActiveTab('password')}
           className={`w-full rounded-xl py-3 px-4 text-sm font-medium transition-all duration-200 ${activeTab === 'password'
             ? 'bg-blue-600 text-white shadow-lg'
@@ -108,6 +124,8 @@ export function LoginForm({ miniApps }: LoginFormProps) {
             <input
               type="text"
               value={username}
+              disabled={loading || choices.length > 0}
+              autoComplete="username"
               onChange={(event) => setUsername(event.target.value)}
               className="w-full rounded-xl px-4 py-3 shadow-border bg-gray-800/50 border border-gray-700 text-white placeholder-gray-500 focus:border-blue-500 focus:outline-none"
               placeholder="请输入用户名"
@@ -120,22 +138,37 @@ export function LoginForm({ miniApps }: LoginFormProps) {
             <input
               type="password"
               value={password}
+              disabled={loading || choices.length > 0}
+              autoComplete="current-password"
               onChange={(event) => setPassword(event.target.value)}
               className="w-full rounded-xl px-4 py-3 shadow-border bg-gray-800/50 border border-gray-700 text-white placeholder-gray-500 focus:border-blue-500 focus:outline-none"
               placeholder="••••••••"
             />
           </div>
+          {choices.length > 0 && (
+            <fieldset disabled={loading} className="space-y-2">
+              <legend className="mb-2 text-sm font-semibold text-white">请选择要登录的小程序</legend>
+              {choices.map(app => (
+                <label key={app.id} className="flex cursor-pointer items-center gap-3 rounded-xl border border-gray-700 bg-gray-800/50 px-4 py-3 text-sm text-white">
+                  <input type="radio" name="passwordLoginApp" required checked={selectedApp?.id === app.id}
+                    onChange={() => { setSelectedApp(app); setError(""); }} />
+                  <span>{app.name}{choices.some(other => other.id !== app.id && other.name === app.name) && `（${app.id}）`}</span>
+                </label>
+              ))}
+              <button type="button" onClick={editCredentials} className="text-sm text-blue-300 hover:underline">返回修改账号或密码</button>
+            </fieldset>
+          )}
           {error && (
-            <p className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-200 shadow-border">
+            <p role="alert" className="rounded-xl border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-200 shadow-border">
               {error}
             </p>
           )}
           <button
             type="submit"
             className="w-full btn-primary py-3 text-sm uppercase tracking-wide disabled:opacity-60"
-            disabled={loading}
+            disabled={loading || (choices.length > 0 && !selectedApp)}
           >
-            {loading ? "登录中..." : "登录后台"}
+            {loading ? "登录中..." : choices.length > 0 ? "登录所选小程序" : "登录后台"}
           </button>
         </form>
       )}

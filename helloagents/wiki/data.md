@@ -48,3 +48,27 @@
 | user_name | text | 唯一 | 用户名 |
 | user_code | text | - | 密码/口令（当前为明文存储，需谨慎） |
 | avatar_url | text | - | 头像 |
+
+---
+
+### course_learning_progress
+
+**描述:** 每个学生、课程、视频一行的播放进度摘要，由小程序上报接口原子更新。
+
+| 字段名 | 类型 | 约束 | 说明 |
+|--------|------|------|------|
+| id | uuid | 主键 | 摘要记录 ID |
+| user_id | uuid | 非空，外键 | 学生，关联 `users.user_id` |
+| course_id | uuid | 非空，外键 | 课程，关联 `courses.course_id` |
+| video_id | uuid | 非空，外键 | 视频，关联 `course_chapters.id` |
+| max_progress_percent | numeric(5,2) | 0-100 | 最高播放百分比 |
+| last_position_seconds | numeric(10,2) | >=0 | 最近一次播放位置 |
+| completed | boolean | 非空 | 播放百分比达到 95% 后为 true |
+| last_viewed_at | timestamptz | 可空 | 最近上报时间 |
+| created_at / updated_at | timestamptz | 非空 | 创建/更新时间 |
+
+**唯一约束:** `user_id + course_id + video_id`。
+
+**索引:** `course_id,user_id`、`course_id,video_id`、`course_id,last_viewed_at`。
+
+**注意:** 首版保存摘要，不保存逐次播放事件；上报由小程序节流，服务端通过 `upsert_course_learning_progress` 原子更新。

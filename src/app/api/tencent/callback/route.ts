@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { getSupabaseServiceClient } from '@/lib/supabase'
-import { describeMediaInfos } from '@/lib/tencent'
+import { describeVodMedia } from '@/lib/tencent-transcode-task'
 import { hasTranscodedVideoOutput, isTranscodedVodUrl, pickBestVideoUrl } from '@/lib/tencent-video-url'
 import type { DescribeMediaInfosResponse } from 'tencentcloud-sdk-nodejs/tencentcloud/services/vod/v20180717/vod_models'
 
@@ -289,20 +289,16 @@ export async function POST(request: Request) {
     const supabase = getSupabaseServiceClient()
     
     // 解析事件状态
-    const isSuccess = 
-      payload.EventType === 'TranscodeComplete' || 
-      payload.TranscodeTaskCompleteEvent?.Status === 'SUCCESS' ||
-      (payload.EventType === 'ProcedureStateChanged' && (payload.ProcedureStateChangeEvent?.Status === 'SUCCESS' || payload.ProcedureStateChangeEvent?.Status === 'FINISH')) ||
-      payload.ProcedureStateChangeEvent?.Status === 'SUCCESS' ||
-      payload.ProcedureStateChangeEvent?.Status === 'FINISH'
-    
-    const isFailed = 
-      payload.EventType === 'TranscodeFail' || 
-      payload.TranscodeTaskCompleteEvent?.Status === 'FAIL' ||
-      (payload.EventType === 'ProcedureStateChanged' && (payload.ProcedureStateChangeEvent?.Status === 'FAIL' || payload.ProcedureStateChangeEvent?.Status === 'TERMINATED')) ||
-      payload.ProcedureStateChangeEvent?.Status === 'FAIL' ||
-      payload.ProcedureStateChangeEvent?.Status === 'TERMINATED'
-    
+    const failedTranscode = payload.ProcedureStateChangeEvent?.MediaProcessResultSet?.some(
+      result => getNestedValue(result, ['TranscodeTask', 'Status']) === 'FAIL'
+    )
+    const procedureStatus = payload.ProcedureStateChangeEvent?.Status || ''
+    const resultStatus = payload.TranscodeTaskCompleteEvent?.Status
+    const isFailed = failedTranscode || resultStatus === 'FAIL' || payload.EventType === 'TranscodeFail'
+      || ['FAIL', 'FAILED', 'TERMINATED', 'ABORTED'].includes(procedureStatus)
+    const isSuccess = !isFailed && (payload.EventType === 'TranscodeComplete' || resultStatus === 'SUCCESS'
+      || ['SUCCESS', 'FINISH'].includes(procedureStatus))
+
     console.log(`[回调] 事件状态解析: EventType=${payload.EventType}, isSuccess=${isSuccess}, isFailed=${isFailed}`)
     
     // 转码状态映射
@@ -336,14 +332,11 @@ export async function POST(request: Request) {
             retryCount++;
             console.log(`[回调] 调用describeMediaInfos获取媒体信息 (重试${retryCount}/${maxRetries}): FileId=${fileId}`)
             
-            const mediaResponse = await describeMediaInfos([fileId])
-            console.log(`[回调] describeMediaInfos调用成功，返回数据:`, JSON.stringify(mediaResponse).substring(0, 200) + '...')
-            
-            // 检查响应格式并提取媒体数据
-            const mediaData = mediaResponse.success ? mediaResponse.data : mediaResponse
-            console.log(`[回调] 提取的媒体数据:`, JSON.stringify(mediaData).substring(0, 200) + '...')
-            
+            const mediaData = await describeVodMedia([fileId])
             parsedMediaInfo = parseMediaInfo(mediaData)
+            if (!hasTranscodedVideoOutput(mediaData.MediaInfoSet?.[0]) && !isTranscodedVodUrl(parsedMediaInfo.mediaUrl)) {
+              parsedMediaInfo.mediaUrl = ''
+            }
             console.log(`[回调] parseMediaInfo解析结果:`, parsedMediaInfo)
             
             // 如果获取到了有效的媒体URL，跳出循环
@@ -364,18 +357,11 @@ export async function POST(request: Request) {
             if (retryCount < maxRetries) {
               console.log(`[回调] 调用失败，等待2秒后重试: FileId=${fileId}`)
               await new Promise(resolve => setTimeout(resolve, 2000))
-            } else {
-              // 重试次数用完，标记为失败
-              console.error(`[回调] 多次调用describeMediaInfos失败，放弃重试: FileId=${fileId}`)
-              updatePayload.transcoding_status = 'FAILED'
-              updatePayload.transcoding_error = error instanceof Error ? error.message : '获取媒体信息失败'
             }
           }
         }
       } else {
         console.error(`[回调] 无法获取媒体信息，FileId无效: ${fileId}`)
-        updatePayload.transcoding_status = 'FAILED'
-        updatePayload.transcoding_error = 'FileId无效，无法获取媒体信息'
       }
       
       // 方案：转码成功时，更新为转码后的 720p MP4 URL
@@ -398,8 +384,9 @@ export async function POST(request: Request) {
         }
       } else {
         console.warn(`[回调] 多次尝试后仍未获取到有效媒体URL: FileId=${fileId}`)
-        updatePayload.transcoding_status = 'FAILED'
-        updatePayload.transcoding_error = '多次尝试后仍未获取到有效媒体URL'
+        // 产物可能尚未同步，保留轮询直到拿到播放地址。
+        updatePayload.transcoding_status = 'PROCESSING'
+        updatePayload.transcoding_error = null
       }
     } else if (isFailed) {
       // 转码失败，记录错误信息

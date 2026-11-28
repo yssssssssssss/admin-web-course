@@ -312,6 +312,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ cou
     const { data: chapterData, error: chapterError } = await supabase
       .from('course_chapters')
       .insert({
+        ...(requestBody.uploadChapterId ? { id: requestBody.uploadChapterId } : {}),
         course_id: actualCourseId,
         title: addChapter.title,
         category_id: addChapter.category_id,
@@ -325,8 +326,20 @@ export async function POST(request: Request, { params }: { params: Promise<{ cou
         transcoding_status: addChapter.transcoding_status,
         transcoding_task_id: addChapter.transcoding_task_id
       })
+      .select('*')
       .single();
 
+      // 首次保存的响应可能在传输途中丢失。只确认同一用户、课程和媒体的原章节。
+      if (chapterError?.code === '23505' && requestBody.uploadChapterId && addChapter.transcoding_task_id) {
+        const { data: saved } = await supabase.from('course_chapters')
+          .select('*')
+          .eq('id', requestBody.uploadChapterId)
+          .eq('course_id', actualCourseId)
+          .eq('user_id', sessionUser.userId)
+          .eq('transcoding_task_id', addChapter.transcoding_task_id)
+          .maybeSingle();
+        if (saved) return NextResponse.json({ chapter: saved });
+      }
       if (chapterError) {
         console.error('添加视频失败:', chapterError);
         return NextResponse.json({ error: '添加视频失败' }, { status: 500 });

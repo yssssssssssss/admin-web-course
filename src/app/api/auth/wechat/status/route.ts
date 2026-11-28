@@ -3,6 +3,7 @@ import { checkLoginStatus } from '@/lib/wechat';
 import { generateJwt } from '@/lib/jwt';
 import { SessionUser, encodeSession, SESSION_COOKIE_NAME } from '@/lib/session';
 import { getMiniAppConfig, hasScanLoginApiUrlConflict } from '@/lib/miniapp-config';
+import { getSupabaseServiceClient } from '@/lib/supabase';
 
 export async function GET(request: NextRequest) {
     const scene = request.nextUrl.searchParams.get('scene');
@@ -32,22 +33,34 @@ export async function GET(request: NextRequest) {
             meta: { miniAppId: appId, wechatAppId: config.appId },
             allowLegacyFallback
         });
-        console.log(`[StatusDebug] appId: ${appId}, scene: ${scene}, status: ${result.status}, hasUser: ${!!result.user}`);
-        if (result.user) {
-            console.log(`[StatusDebug] user:`, JSON.stringify(result.user));
-        }
-
         // 如果用户已确认登录
         if ((result.status === 'confirmed' || result.status === 'success') && result.user) {
-            const user = result.user;
-            const userAppId = user.appId?.trim();
+            const { data: storedUser, error } = await getSupabaseServiceClient()
+                .from('users')
+                .select('user_id, user_name, app_id, avatar_url, phone')
+                .eq('user_id', result.user.userId)
+                .maybeSingle();
 
-            if (userAppId && userAppId !== config.appId && userAppId !== appId) {
+            if (error) {
+                return NextResponse.json({ error: '查询用户所属小程序失败' }, { status: 500 });
+            }
+
+            const userAppId = result.user.appId?.trim();
+            if (!storedUser || storedUser.app_id !== config.appId ||
+                (userAppId && userAppId !== config.appId && userAppId !== appId)) {
                 return NextResponse.json(
                     { error: '用户所属小程序不匹配' },
                     { status: 403 }
                 );
             }
+
+            const user = {
+                userId: storedUser.user_id,
+                username: storedUser.user_name,
+                avatarUrl: storedUser.avatar_url || '',
+                phone: storedUser.phone || '',
+                appId: storedUser.app_id,
+            };
 
             // 创建 session
             const session: SessionUser = {

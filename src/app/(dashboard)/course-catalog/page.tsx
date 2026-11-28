@@ -3,6 +3,7 @@ import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import dynamic from 'next/dynamic';
 import { ToastNotification } from '@/components/ToastNotification';
+import type { VideoUploadSuccessData } from '@/components/videos/VideoUploadModal';
 import CustomSelect from '@/components/CustomSelect';
 
 const CourseCreateModal = dynamic(
@@ -46,6 +47,7 @@ interface Chapter {
   chapters_sort?: number;
   // 转码相关字段
   transcoding_status?: string;
+  transcoding_progress?: number | null;
   transcoding_task_id?: string;
   transcoding_error?: string | null;
 }
@@ -485,10 +487,6 @@ export default function CourseCatalogPage() {
   const abortControllersRef = useRef<Record<string, AbortController>>({});
   const activeTabRef = useRef('');
 
-  // 转码轮询相关状态
-  const [pollingInterval, setPollingInterval] = useState<NodeJS.Timeout | null>(null);
-  const [processingChapters, setProcessingChapters] = useState<string[]>([]);
-
   // 缓存已加载的课程章节数据
   const [chapterCache, setChapterCache] = useState<Record<string, { chapters: Chapter[]; categories: ChapterCategory[] }>>({});
 
@@ -552,7 +550,7 @@ export default function CourseCatalogPage() {
         setChapters(cachedData.chapters);
         setChapterCategories(cachedData.categories);
         // 初始化所有章节分类为展开状态
-        const initialExpanded: Record<string, boolean> = {};
+        const initialExpanded: Record<string, boolean> = { uncategorized: true };
         cachedData.categories.forEach((category: ChapterCategory) => {
           initialExpanded[category.id] = true;
         });
@@ -561,7 +559,6 @@ export default function CourseCatalogPage() {
         // 缓存中没有数据，加载新数据
         setChapters([]);
         setChapterCategories([]);
-        loadChaptersByCourseId(courseId);
       }
     }
   };
@@ -814,92 +811,30 @@ export default function CourseCatalogPage() {
 
   // 根据课程ID加载章节数据
   const loadChaptersByCourseId = useCallback(async (courseId: string) => {
+    const controller = getAbortController('loadChapters');
     try {
       setChaptersLoading(true);
-      const controller = getAbortController('loadChapters');
       const response = await fetchWithTimeout(`/api/courses/${courseId}/chapters`, {
         signal: controller.signal,
-        cache: 'no-store'
+        cache: 'no-store',
       });
-      if (response.ok) {
-        const data = await response.json();
-        // 获取原始章节数据
-        const rawChapters = data.chapters || [];
-        const categories = data.categories || [];
-
-        // 缓存数据
-        setChapterCache(prev => ({
-          ...prev,
-          [courseId]: { chapters: rawChapters, categories }
-        }));
-
-        // 设置章节数据
-        if (courseId !== activeTab) return;
-        setChapters(rawChapters);
-        setChapterCategories(categories as ChapterCategory[]);
-
-        // 初始化所有章节分类为展开状态
-        const initialExpanded: Record<string, boolean> = {};
-        categories.forEach((category: ChapterCategory) => {
-          initialExpanded[category.id] = true;
-        });
-        setExpandedCategories(initialExpanded);
-      } else {
-        console.error('加载章节数据失败:', await response.text());
-        // 即使响应错误，也优先使用缓存数据
-        if (courseId === activeTab) {
-          const cachedData = chapterCache[courseId];
-          if (cachedData) {
-            // 如果缓存中有数据，使用缓存数据，不显示错误
-            setChapters(cachedData.chapters);
-            setChapterCategories(cachedData.categories);
-            const initialExpanded: Record<string, boolean> = {};
-            cachedData.categories.forEach((category: ChapterCategory) => {
-              initialExpanded[category.id] = true;
-            });
-            setExpandedCategories(initialExpanded);
-          }
-        }
-      }
+      const data = await response.json();
+      if (controller.signal.aborted || courseId !== activeTabRef.current) return;
+      const rawChapters = data.chapters || [];
+      const categories: ChapterCategory[] = data.categories || [];
+      setChapterCache(prev => ({ ...prev, [courseId]: { chapters: rawChapters, categories } }));
+      setChapters(rawChapters);
+      setChapterCategories(categories);
+      setExpandedCategories({ uncategorized: true, ...Object.fromEntries(categories.map(item => [item.id, true])) });
     } catch (error) {
-      if (error instanceof DOMException && error.name === 'AbortError') {
-        // 请求被取消，这是预期行为，不显示错误
-        console.log('加载章节数据请求已取消');
-        // 检查缓存中是否有数据
-        if (courseId === activeTab) {
-          const cachedData = chapterCache[courseId];
-          if (cachedData) {
-            // 如果当前课程是激活状态且有缓存数据，使用缓存数据
-            setChapters(cachedData.chapters);
-            setChapterCategories(cachedData.categories);
-            const initialExpanded: Record<string, boolean> = {};
-            cachedData.categories.forEach((category: ChapterCategory) => {
-              initialExpanded[category.id] = true;
-            });
-            setExpandedCategories(initialExpanded);
-          }
-        }
-      } else {
-        console.error('加载章节数据失败:', error);
-        // 其他错误情况下，也优先使用缓存数据，不显示错误
-        if (courseId === activeTab) {
-          const cachedData = chapterCache[courseId];
-          if (cachedData) {
-            // 如果缓存中有数据，使用缓存数据，不显示错误
-            setChapters(cachedData.chapters);
-            setChapterCategories(cachedData.categories);
-            const initialExpanded: Record<string, boolean> = {};
-            cachedData.categories.forEach((category: ChapterCategory) => {
-              initialExpanded[category.id] = true;
-            });
-            setExpandedCategories(initialExpanded);
-          }
-        }
-      }
+      if (!controller.signal.aborted) console.error('加载章节数据失败:', error);
     } finally {
-      setChaptersLoading(false);
+      if (abortControllersRef.current.loadChapters === controller) {
+        delete abortControllersRef.current.loadChapters;
+        setChaptersLoading(false);
+      }
     }
-  }, [activeTab, chapterCache]);
+  }, []);
 
   // 当课程信息修改时，更新缓存并刷新
   const handleCourseUpdated = useCallback((courseId: string) => {
@@ -976,10 +911,6 @@ export default function CourseCatalogPage() {
         return prevChapters.map(chapter => {
           if (chapter.id === selectedChapter?.id) {
             const updatedChapter = { ...chapter, ...saved };
-            // 如果转码状态是PROCESSING，启动轮询检查转码状态
-            if (updatedChapter.transcoding_status === 'PROCESSING') {
-              startPolling();
-            }
             return updatedChapter;
           }
           return chapter;
@@ -1732,31 +1663,22 @@ export default function CourseCatalogPage() {
   };
 
   // 处理视频上传成功
-  const handleVideoUploadSuccess = (data: any) => {
-    console.log('视频上传成功:', data);
-    setIsVideoModalOpen(false);
-
-    // 如果返回了完整的章节数据，直接更新本地状态
-    if (data.chapter && typeof data.chapter === 'object') {
-      // 确保新上传的视频章节正确设置转码状态
-      const newChapter = {
-        ...data.chapter,
-        // 如果返回数据中已有转码状态，则使用该状态，否则默认设置为PROCESSING
-        transcoding_status: data.chapter.transcoding_status || 'PROCESSING',
-        // 优先使用返回数据中的转码任务ID，否则使用data.transcoding_task_id
-        transcoding_task_id: data.chapter.transcoding_task_id || data.transcoding_task_id || ''
-      };
-
-      // 本地更新章节数据，添加新上传的视频
-      setChapters(prev => [...prev, newChapter]);
-      setToast({ message: '视频上传成功', type: 'success' });
-
-      // 启动轮询，检查转码状态
-      startPolling();
-    } else if (activeTab) {
-      // 否则重新加载章节数据（作为降级方案）
-      loadChaptersByCourseId(activeTab);
+  const handleVideoUploadSuccess = ({ chapter }: VideoUploadSuccessData) => {
+    const addChapter = (list: Chapter[]) => [...list.filter(item => item.id !== chapter.id), chapter];
+    const courseId = chapter.course_id || activeTab;
+    setChapterCache(prev => ({
+      ...prev,
+      [courseId]: {
+        chapters: addChapter(prev[courseId]?.chapters || chapters),
+        categories: prev[courseId]?.categories || chapterCategories,
+      },
+    }));
+    if (courseId === activeTabRef.current) {
+      setChapters(addChapter);
+      if (abortControllersRef.current.loadChapters) void loadChaptersByCourseId(courseId);
+      setExpandedCategories(prev => ({ ...prev, [chapter.category_id || 'uncategorized']: true }));
     }
+    setToast({ message: `《${chapter.title}》已上传并保存到课程`, type: 'success' });
   };
 
   // 处理关闭视频上传弹窗
@@ -1951,122 +1873,53 @@ export default function CourseCatalogPage() {
 
   // 局部更新单个章节数据
   const updateChapterLocally = useCallback((chapterId: string, updates: Partial<Chapter>) => {
-    setChapters(prevChapters => {
-      return prevChapters.map(chapter => {
-        if (chapter.id === chapterId) {
-          return { ...chapter, ...updates };
-        }
-        return chapter;
-      });
+    const update = (list: Chapter[]) => list.map(item => item.id === chapterId ? { ...item, ...updates } : item);
+    setChapters(update);
+    setChapterCache(prev => {
+      const cached = prev[activeTab];
+      return cached ? { ...prev, [activeTab]: { ...cached, chapters: update(cached.chapters) } } : prev;
     });
-  }, []);
+  }, [activeTab]);
 
-  // 检查转码状态
-  const checkTranscodingStatus = useCallback(async () => {
-    console.log('执行轮询检查转码状态...');
+  const pendingTasks = JSON.stringify(chapters
+    .filter(item => item.transcoding_status === 'PROCESSING' && (!item.course_id || item.course_id === activeTab))
+    .map(item => [item.id, item.transcoding_task_id || '']));
 
-    // 查找所有状态为PROCESSING的章节，只要transcoding_status为PROCESSING就需要检查
-    const processingChaptersList = chapters.filter(chapter =>
-      chapter.transcoding_status === 'PROCESSING'
-    );
-
-    console.log(`发现 ${processingChaptersList.length} 个正在转码的章节`);
-
-    if (processingChaptersList.length === 0) {
-      // 没有正在转码的章节，停止轮询
-      console.log('没有正在转码的章节，停止轮询');
-      setPollingInterval(prev => {
-        if (prev) {
-          clearInterval(prev);
-        }
-        return null;
-      });
-      return;
-    }
-
-    // 更新processingChapters状态
-    setProcessingChapters(processingChaptersList.map(chapter => chapter.id));
-
-    // 遍历所有正在转码的章节，检查转码状态
-    for (const chapter of processingChaptersList) {
-      try {
-        console.log(`检查章节 ${chapter.id} 的转码状态，主动查询腾讯云并回写数据库`);
-
-        const response = await fetch(`/api/tencent/query-transcoding-status?chapterId=${chapter.id}`);
-        const data = await response.json();
-
-        console.log(`转码状态API返回结果:`, data);
-
-        if (response.ok && data.success && data.data) {
-          // 准备更新字段
-          const updates: Partial<Chapter> = {
-            transcoding_status: data.data.transcoding_status,
-            transcoding_task_id: data.data.transcoding_task_id,
-            video_url: data.data.video_url,
-            transcoding_error: data.data.transcoding_error
-          };
-
-          // 局部刷新章节
-          updateChapterLocally(chapter.id, updates);
-          console.log(`更新章节 ${chapter.id} 的转码状态为 ${data.data.transcoding_status}`);
-        } else {
-          console.warn(`章节 ${chapter.id} 转码状态查询失败:`, data?.error || response.status);
-        }
-      } catch (error) {
-        console.error(`检查章节 ${chapter.id} 转码状态失败:`, error);
-        // 发生错误时继续检查其他章节
-      }
-    }
-  }, [chapters, updateChapterLocally]); // 移除pollingInterval依赖，避免闭包问题
-
-  // 启动轮询
-  const startPolling = useCallback(() => {
-    console.log('尝试启动轮询，当前pollingInterval:', pollingInterval);
-
-    if (!pollingInterval) {
-      // 立即检查一次转码状态
-      checkTranscodingStatus();
-      // 设置30秒轮询
-      const interval = setInterval(checkTranscodingStatus, 30000);
-      setPollingInterval(interval);
-      console.log('轮询已启动，间隔30秒');
-    } else {
-      console.log('轮询已在运行中，无需重复启动');
-    }
-  }, [checkTranscodingStatus, pollingInterval]); // 添加pollingInterval依赖，确保获取最新值
-
-  // 停止轮询
-  const stopPolling = useCallback(() => {
-    if (pollingInterval) {
-      clearInterval(pollingInterval);
-      setPollingInterval(null);
-    }
-  }, [pollingInterval]);
-
-  // 章节列表变化时，检查是否需要启动轮询
   useEffect(() => {
-    // 检查是否有转码中的章节，只要transcoding_status为PROCESSING就需要轮询
-    const hasProcessingChapters = chapters.some(chapter =>
-      chapter.transcoding_status === 'PROCESSING'
-    );
-
-    if (hasProcessingChapters && !pollingInterval) {
-      console.log('发现转码中的章节，启动轮询');
-      startPolling();
-    } else if (!hasProcessingChapters && pollingInterval) {
-      console.log('没有转码中的章节，停止轮询');
-      stopPolling();
-    }
-  }, [chapters, pollingInterval, startPolling, stopPolling]);
-
-  // 组件卸载时停止轮询
-  useEffect(() => {
-    return () => {
-      if (pollingInterval) {
-        clearInterval(pollingInterval);
+    const tasks: [string, string][] = JSON.parse(pendingTasks);
+    if (!tasks.length) return;
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout>;
+    const poll = async () => {
+      for (const [id, taskId] of tasks) {
+        if (controller.signal.aborted) return;
+        try {
+          const response = await fetch(`/api/tencent/query-transcoding-status?chapterId=${encodeURIComponent(id)}`, {
+            signal: controller.signal,
+            cache: 'no-store',
+          });
+          if (!response.ok) continue;
+          const { data } = await response.json();
+          if (!controller.signal.aborted && data?.chapter_id === id && (!taskId || data.transcoding_task_id === taskId)) {
+            updateChapterLocally(id, {
+              transcoding_status: data.transcoding_status,
+              transcoding_progress: data.transcoding_progress,
+              transcoding_error: data.transcoding_error,
+              ...(data.video_url ? { video_url: data.video_url } : {}),
+            });
+          }
+        } catch (error) {
+          if (!controller.signal.aborted) console.warn('获取转码进度失败，将自动重试', error);
+        }
       }
+      if (!controller.signal.aborted) timer = setTimeout(poll, 15000);
     };
-  }, [pollingInterval]);
+    void poll();
+    return () => {
+      controller.abort();
+      clearTimeout(timer);
+    };
+  }, [pendingTasks, updateChapterLocally]);
 
   // 处理退出登录
   const handleLogout = async () => {
@@ -2312,14 +2165,14 @@ export default function CourseCatalogPage() {
               </div>
 
               {/* 固定表头 */}
-              <div className="bg-white/3 px-6 py-3 grid grid-cols-[minmax(150px,auto)_80px_1fr_1fr_100px_auto] gap-2 text-left text-xs font-medium text-white uppercase tracking-wider border-b border-white/5 sticky top-0 z-10 w-full items-center">
+              <div className="bg-white/3 px-6 py-3 grid grid-cols-[auto_1fr_auto_auto] md:grid-cols-[minmax(150px,auto)_80px_1fr_1fr_100px_auto] gap-2 text-left text-xs font-medium text-white uppercase tracking-wider border-b border-white/5 sticky top-0 z-10 w-full items-center">
                 <div className="col-span-1">
                   课程章节
                 </div>
                 <div className="hidden md:block col-span-1">视频封面</div>
                 <div className="col-span-1">视频标题</div>
                 <div className="hidden md:block col-span-1">视频简介</div>
-                <div className="hidden md:block col-span-1">转码状态</div>
+                <div className="col-span-1">转码状态</div>
                 <div className="col-span-1">操作</div>
               </div>
 
@@ -2402,7 +2255,7 @@ export default function CourseCatalogPage() {
 
                         {/* 章节列表 - 带展开/折叠动画 */}
                         <div
-                          className={`overflow-hidden transition-all duration-300 ease-in-out ${expandedCategories[group.category.id] ? 'max-h-[8000px] opacity-100' : 'max-h-0 opacity-0'}`}
+                          className={`overflow-hidden transition-all duration-300 ease-in-out ${expandedCategories[group.category.id] ? 'max-h-none opacity-100' : 'max-h-0 opacity-0'}`}
                         >
                           <div className="border-l-2 border-white/5">
                             {group.chapters.map((chapter) => (
@@ -2587,16 +2440,9 @@ export default function CourseCatalogPage() {
 
 
 
-                                {/* 转码状态按钮 - 实现鼠标悬停提示和点击交互 */}
-                                <div className="hidden md:block col-span-1 text-xs">
-                                  {/* MP4格式视频直接显示已转码，无需提示 */}
-                                  {((chapter as any).video_url && (chapter as any).video_url.toLowerCase().endsWith('.mp4')) ? (
-                                    <span className="px-3 py-1 rounded-full font-medium bg-green-500/20 text-green-300">
-                                      已转码
-                                    </span>
-                                  ) : (
-                                    /* 非MP4格式视频显示可交互的转码状态 */
+                                <div className="col-span-1 space-y-1 text-xs">
                                     <button
+                                      disabled={chapter.transcoding_status === 'FINISH'}
                                       onClick={async () => {
                                         const courseId = activeTab || chapter.course_id;
                                         if (!courseId) {
@@ -2619,6 +2465,8 @@ export default function CourseCatalogPage() {
                                               updateChapterLocally(chapter.id, {
                                                 transcoding_status: chapterInfo.transcoding_status,
                                                 transcoding_task_id: chapterInfo.transcoding_task_id,
+                                                transcoding_progress: chapterInfo.transcoding_progress,
+                                                transcoding_error: chapterInfo.transcoding_error,
                                                 video_url: chapterInfo.video_url || chapter.video_url,
                                                 cover_image_url: chapterInfo.cover_image_url || chapter.cover_image_url
                                               });
@@ -2639,11 +2487,6 @@ export default function CourseCatalogPage() {
                                               return;
                                             }
 
-                                            // 立即更新本地状态为PROCESSING，提供即时反馈
-                                            updateChapterLocally(chapter.id, {
-                                              transcoding_status: 'PROCESSING'
-                                            });
-
                                             // 调用转码API
                                             const response = await fetch(`/api/courses/${courseId}/chapters/${chapter.id}/transcode`, {
                                               method: 'POST',
@@ -2659,11 +2502,12 @@ export default function CourseCatalogPage() {
                                             if (data.success) {
                                               // 更新转码任务ID
                                               updateChapterLocally(chapter.id, {
+                                                transcoding_status: 'PROCESSING',
+                                                transcoding_progress: null,
+                                                transcoding_error: null,
                                                 transcoding_task_id: data.transcoding_task_id
                                               });
 
-                                              // 启动轮询，检查转码状态
-                                              startPolling();
                                               setToast({ message: '已开始转码', type: 'success' });
                                             } else {
                                               // API调用失败，恢复原状态
@@ -2683,12 +2527,21 @@ export default function CourseCatalogPage() {
                                         }
                                       }}
                                       className={`px-3 py-1 rounded-full font-medium transition-all duration-200 hover:shadow-md ${chapter.transcoding_status === 'FINISH' ? 'bg-green-500/20 text-green-300' : chapter.transcoding_status === 'PROCESSING' ? 'bg-yellow-500/20 text-yellow-300 hover:bg-yellow-500/30 cursor-pointer' : 'bg-white/10 text-white/80 hover:bg-white/20 cursor-pointer'}`}
-                                      title={chapter.transcoding_status === 'FINISH' ? '' : chapter.transcoding_status === 'PROCESSING' ? '点击刷新转码状态' : '点击开始转码,未转码的视频可能在小程序无法播放'}
+                                      title={chapter.transcoding_status === 'FINISH' ? '' : chapter.transcoding_status === 'PROCESSING' ? '点击刷新转码状态' : chapter.transcoding_status === 'FAILED' ? '点击重试转码' : '点击开始转码'}
                                     >
-                                      {/* 显示当前转码状态 */}
-                                      {chapter.transcoding_status === 'FINISH' ? '已转码' : chapter.transcoding_status === 'PROCESSING' ? '转码中' : '未转码'}
+                                      {chapter.transcoding_status === 'FINISH' ? '已转码' :
+                                        chapter.transcoding_status === 'FAILED' ? '转码失败 · 重试' :
+                                        chapter.transcoding_status === 'PROCESSING' ?
+                                          `转码中${chapter.transcoding_progress != null ? ` ${chapter.transcoding_progress}%` : '…'}` : '未转码'}
                                     </button>
-                                  )}
+                                    {chapter.transcoding_status === 'PROCESSING' && (
+                                      <progress aria-label={`${chapter.title} 转码进度`} max={100}
+                                        value={chapter.transcoding_progress ?? undefined}
+                                        className="block h-2 w-full accent-amber-400" />
+                                    )}
+                                    {chapter.transcoding_status === 'FAILED' && chapter.transcoding_error && (
+                                      <p className="text-red-300">{chapter.transcoding_error}</p>
+                                    )}
                                 </div>
 
                                 {/* 操作按钮 */}

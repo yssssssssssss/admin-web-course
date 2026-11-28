@@ -17,8 +17,9 @@ export async function GET() {
     `random=${random}`,
   ]
   
-  if (process.env.TENCENT_PROCEDURE_NAME) {
-    params.push(`procedure=${encodeURIComponent(process.env.TENCENT_PROCEDURE_NAME)}`)
+  params.push(`procedure=${encodeURIComponent(process.env.TENCENT_PROCEDURE_NAME || 'transcodeMP4')}`)
+  if (process.env.TENCENT_SUB_APP_ID) {
+    params.push(`vodSubAppId=${encodeURIComponent(process.env.TENCENT_SUB_APP_ID)}`)
   }
   
   const plainText = params.join('&')
