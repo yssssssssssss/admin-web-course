@@ -891,22 +891,11 @@ export default function CourseCatalogPage() {
       });
       const json = await res.json();
       if (!res.ok) {
-        setToast({ message: json.error || '保存失败', type: 'error' });
-        return;
+        throw new Error(json.error || '保存失败');
       }
       // 确保转码状态和任务ID被正确保存
       // 如果服务器返回的数据中没有转码状态信息，使用客户端提供的数据
-      const serverData = json.chapter || {};
-      const saved = {
-        ...serverData,
-        // 保留客户端提供的转码状态和任务ID
-        ...(updatedData.transcoding_status !== undefined && {
-          transcoding_status: updatedData.transcoding_status
-        }),
-        ...(updatedData.transcoding_task_id && {
-          transcoding_task_id: updatedData.transcoding_task_id
-        })
-      };
+      const saved = json.chapter;
       setChapters(prevChapters => {
         return prevChapters.map(chapter => {
           if (chapter.id === selectedChapter?.id) {
@@ -927,7 +916,8 @@ export default function CourseCatalogPage() {
       if (error instanceof DOMException && error.name === 'AbortError') {
         console.log('保存章节请求已取消');
       } else {
-        setToast({ message: '保存失败', type: 'error' });
+        setToast({ message: error instanceof Error ? error.message : '保存失败', type: 'error' });
+        throw error;
       }
     }
   }, [selectedChapter, activeTab, handleCourseUpdated]);
@@ -939,6 +929,17 @@ export default function CourseCatalogPage() {
   }, []);
 
   // 处理删除操作
+  const saveOrder = useCallback(async (body: {
+    kind: 'delete' | 'chapters' | 'categories'; chapterId?: string;
+    categoryId?: string | null; rows?: {id: string; n: number}[];
+  }) => {
+    const response = await fetch(`/api/courses/${activeTab}/chapter-order`, {
+      method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify(body),
+    });
+    if (!response.ok) throw new Error((await response.json()).error || '未能保存章节顺序');
+    return response;
+  }, [activeTab]);
+
   const handleDelete = useCallback(async (chapterId: string) => {
     if (confirm('确定要删除该章节吗？')) {
       setIsDeletingChapter(true);
@@ -955,15 +956,7 @@ export default function CourseCatalogPage() {
         const categoryId = chapterToDelete.category_id;
 
         // 2. 调用API删除章节
-        const controller = getAbortController('deleteChapter');
-        const response = await fetchWithTimeout(`/api/course-chapters?id=${chapterId}`, {
-          method: 'DELETE',
-          headers: {
-            'Content-Type': 'application/json'
-          },
-          signal: controller.signal
-        });
-
+        const response = await saveOrder({kind: 'delete', chapterId});
         if (response.ok) {
           // 3. 删除成功，本地更新状态
           // 获取该分类下所有剩余的章节
@@ -977,46 +970,8 @@ export default function CourseCatalogPage() {
             // 按原chapter_number排序
             remainingChapters.sort((a, b) => (a.chapter_number || 0) - (b.chapter_number || 0));
 
-            // 调用API更新这些章节的编号（使用Promise.all并行处理）
-            try {
-              const updatePromises = remainingChapters.map((chapter, index) => {
-                const newChapterNumber = index + 1;
-                const updateController = getAbortController(`updateChapterNumber_${chapter.id}`);
-                return fetchWithTimeout(`/api/course-chapters/${chapter.id}`, {
-                  method: 'PATCH',
-                  headers: {
-                    'Content-Type': 'application/json'
-                  },
-                  body: JSON.stringify({ chapter_number: newChapterNumber }),
-                  signal: updateController.signal
-                });
-              });
-
-              await Promise.all(updatePromises);
-
-              // 本地更新章节编号
-              const chaptersWithUpdatedNumbers = updatedChapters.map(ch => {
-                if (ch.category_id === categoryId) {
-                  const index = remainingChapters.findIndex(c => c.id === ch.id);
-                  if (index !== -1) {
-                    return { ...ch, chapter_number: index + 1 };
-                  }
-                }
-                return ch;
-              });
-
-              // 更新本地状态
-              setChapters(chaptersWithUpdatedNumbers);
-            } catch (updateError) {
-              if (updateError instanceof DOMException && updateError.name === 'AbortError') {
-                console.log('章节编号更新请求已取消');
-              } else {
-                console.error('更新章节编号失败:', updateError);
-                setToast({ message: '删除成功，但更新章节编号失败', type: 'error' });
-              }
-              // 即使更新编号失败，也要删除章节
-              setChapters(updatedChapters);
-            }
+            const numbers = new Map(remainingChapters.map((chapter,i) => [chapter.id,i+1]));
+            setChapters(updatedChapters.map(ch => numbers.has(ch.id) ? {...ch, chapter_number: numbers.get(ch.id)!} : ch));
           } else {
             // 没有剩余章节，直接更新本地状态
             setChapters(updatedChapters);
@@ -1046,7 +1001,7 @@ export default function CourseCatalogPage() {
         setIsDeletingChapter(false);
       }
     }
-  }, [chapters]);
+  }, [chapters, saveOrder]);
 
   // 章节分类拖拽开始事件处理
   const handleCategoryDragStart = (e: React.DragEvent, category: ChapterCategory) => {
@@ -1196,65 +1151,8 @@ export default function CourseCatalogPage() {
       try {
         console.log('开始更新章节分类和编号，章节ID:', draggedChapter.id, '目标分类ID:', targetCategory.id);
 
-        // 更新被拖拽的章节
-        const controller = getAbortController('updateChapterCategory');
-        const response = await fetchWithTimeout(`/api/course-chapters/${draggedChapter.id}`, {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            category_id: targetCategory.id,
-            chapters_category: targetCategory.chapters_category,
-            chapter_number: updatedChapters[draggedIndex].chapter_number
-          }),
-          signal: controller.signal
-        });
-
-        // 检查响应状态
-        if (!response.ok) {
-          console.error('更新章节分类失败，响应状态:', response.status);
-          const errorData = await response.json().catch(() => ({
-            error: 'API调用失败，状态码: ' + response.status
-          }));
-          console.error('更新章节分类失败，错误详情:', errorData);
-          throw new Error(errorData.error || '更新章节分类失败');
-        }
-
-        console.log('章节分类更新成功，章节ID:', draggedChapter.id);
-
-        // 更新该分类下的所有其他章节编号（使用Promise.all并行处理）
-        const updatePromises = categoryChapters
-          .filter(ch => ch.id !== draggedChapter.id)
-          .map((ch) => {
-            console.log('准备更新章节编号，章节ID:', ch.id, '新编号:', ch.chapter_number);
-
-            const updateController = getAbortController(`updateChapterNumber_${ch.id}`);
-            return fetchWithTimeout(`/api/course-chapters/${ch.id}`, {
-              method: 'PATCH',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ chapter_number: ch.chapter_number }),
-              signal: updateController.signal
-            });
-          });
-
-        // 等待所有API调用完成
-        const responses = await Promise.all(updatePromises);
-
-        // 检查所有响应是否成功
-        const failedResponses = responses.filter(res => !res.ok);
-        if (failedResponses.length > 0) {
-          // 获取第一个失败响应的详细信息
-          const errorResponse = failedResponses[0];
-          console.error('更新章节编号失败，失败响应状态:', errorResponse.status);
-
-          const errorData = await errorResponse.json().catch(() => ({
-            error: 'API调用失败，状态码: ' + errorResponse.status
-          }));
-          console.error('更新章节编号失败，错误详情:', errorData);
-
-          throw new Error(errorData.error || '更新章节编号失败');
-        }
-
-        console.log('所有章节编号更新成功，分类ID:', targetCategory.id);
+        await saveOrder({kind:'chapters', categoryId:targetCategory.id, rows:updatedChapters
+          .filter(ch => ch.category_id === targetCategory.id).map(ch => ({id:ch.id,n:ch.chapter_number}))});
         setToast({ message: '章节分类更新成功', type: 'success' });
       } catch (error) {
         console.error('更新章节分类和编号失败:', error);
@@ -1332,65 +1230,7 @@ export default function CourseCatalogPage() {
         return;
       }
 
-      // 批量更新章节分类排序（使用Promise.all并行处理）
-      const updatePromises = categoriesToUpdate.map((cat, index) => {
-        console.log(`准备更新分类 ${index + 1}/${categoriesToUpdate.length}，分类ID:`, cat.id, '新排序值:', cat.chapters_sort);
-
-        const updateData = {
-          id: cat.id,
-          chapters_sort: cat.chapters_sort
-        };
-
-        console.log(`API请求体:`, JSON.stringify(updateData));
-
-        const controller = getAbortController(`updateCategorySort_${cat.id}`);
-        return fetchWithTimeout(`/api/courses/${activeTab}/chapters_category`, {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(updateData),
-          signal: controller.signal
-        })
-          .then(async (response) => {
-            console.log(`分类 ${cat.id} 更新响应状态:`, response.status);
-            console.log(`分类 ${cat.id} 更新响应状态文本:`, response.statusText);
-
-            try {
-              const responseData = await response.json();
-              console.log(`分类 ${cat.id} 更新响应数据:`, JSON.stringify(responseData));
-
-              // 检查响应中的success字段
-              if (responseData.success === false) {
-                throw new Error(responseData.error || `分类 ${cat.id} 更新失败`);
-              }
-            } catch (jsonError) {
-              console.error(`分类 ${cat.id} 解析响应失败:`, jsonError);
-              // 如果解析失败，仍然返回响应对象，让后续的响应状态检查处理
-            }
-
-            return response;
-          });
-      });
-
-      // 等待所有API调用完成
-      const responses = await Promise.all(updatePromises);
-
-      // 检查所有响应是否成功
-      const failedResponses = responses.filter(res => !res.ok);
-      if (failedResponses.length > 0) {
-        // 获取第一个失败响应的详细信息
-        const errorResponse = failedResponses[0];
-        console.error('章节分类排序更新失败，失败响应状态:', errorResponse.status);
-
-        try {
-          const errorData = await errorResponse.json();
-          console.error('章节分类排序更新失败，错误详情:', JSON.stringify(errorData));
-          throw new Error(errorData.error || `更新失败，状态码: ${errorResponse.status}`);
-        } catch (jsonError) {
-          console.error('章节分类排序更新失败，解析错误响应失败:', jsonError);
-          throw new Error(`更新失败，状态码: ${errorResponse.status}`);
-        }
-      }
-
+      await saveOrder({kind:'categories', rows:sortedCategories.map(cat => ({id:cat.id,n:cat.chapters_sort ?? 0}))});
       console.log('所有章节分类排序更新成功');
       setToast({ message: '章节分类排序更新成功', type: 'success' });
     } catch (error) {
@@ -1486,71 +1326,8 @@ export default function CourseCatalogPage() {
     try {
       console.log('开始更新章节排序，共需更新', categoryChapters.length, '个章节');
 
-      // 无论是否是从未分类拖拽到有分类，都更新同分类下章节的编号（使用Promise.all并行处理）
-      const updatePromises = categoryChapters.map((ch, index) => {
-        // 从updatedChapters中获取更新后的章节对象，确保使用正确的chapter_number
-        const updatedChapterObj = updatedChapters.find(c => c.id === ch.id);
-        const newChapterNumber = updatedChapterObj ? updatedChapterObj.chapter_number : index + 1;
-
-        console.log(`准备更新章节 ${index + 1}/${categoryChapters.length}，章节ID:`, ch.id, '新编号:', newChapterNumber);
-
-        const updateData = {
-          ...(isFromUncategorized && isToCategorized && ch.id === updatedChapter.id ? {
-            category_id: targetChapter.category_id,
-            chapters_category: targetChapter.chapters_category
-          } : {}),
-          chapter_number: newChapterNumber
-        };
-
-        console.log(`章节 ${ch.id} 更新请求体:`, JSON.stringify(updateData));
-
-        const controller = getAbortController(`updateChapterOrder_${ch.id}`);
-        return fetchWithTimeout(`/api/course-chapters/${ch.id}`, {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(updateData),
-          signal: controller.signal
-        })
-          .then(async (response) => {
-            console.log(`章节 ${ch.id} 更新响应状态:`, response.status);
-            console.log(`章节 ${ch.id} 更新响应状态文本:`, response.statusText);
-
-            try {
-              const responseData = await response.json();
-              console.log(`章节 ${ch.id} 更新响应数据:`, JSON.stringify(responseData));
-
-              // 检查响应中的error字段
-              if (responseData.error) {
-                throw new Error(responseData.error || `章节 ${ch.id} 更新失败`);
-              }
-            } catch (jsonError) {
-              console.error(`章节 ${ch.id} 解析响应失败:`, jsonError);
-            }
-
-            return response;
-          });
-      });
-
-      // 等待所有API调用完成
-      const responses = await Promise.all(updatePromises);
-
-      // 检查所有响应是否成功
-      const failedResponses = responses.filter(res => !res.ok);
-      if (failedResponses.length > 0) {
-        // 获取第一个失败响应的详细信息
-        const errorResponse = failedResponses[0];
-        console.error('更新章节排序失败，失败响应状态:', errorResponse.status);
-
-        try {
-          const errorData = await errorResponse.json();
-          console.error('更新章节排序失败，错误详情:', JSON.stringify(errorData));
-          throw new Error(errorData.error || `更新失败，状态码: ${errorResponse.status}`);
-        } catch (jsonError) {
-          console.error('更新章节排序失败，解析错误响应失败:', jsonError);
-          throw new Error(`更新失败，状态码: ${errorResponse.status}`);
-        }
-      }
-
+      await saveOrder({kind:'chapters', categoryId:targetCategoryId, rows:updatedChapters
+        .filter(ch => ch.category_id === targetCategoryId).map(ch => ({id:ch.id,n:ch.chapter_number}))});
       console.log('所有章节排序更新成功');
       setToast({ message: '章节排序更新成功', type: 'success' });
     } catch (error) {
@@ -1890,7 +1667,11 @@ export default function CourseCatalogPage() {
     if (!tasks.length) return;
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout>;
+    let running = false;
     const poll = async () => {
+      clearTimeout(timer);
+      if (document.hidden || running) return;
+      running = true;
       for (const [id, taskId] of tasks) {
         if (controller.signal.aborted) return;
         try {
@@ -1900,9 +1681,10 @@ export default function CourseCatalogPage() {
           });
           if (!response.ok) continue;
           const { data } = await response.json();
-          if (!controller.signal.aborted && data?.chapter_id === id && (!taskId || data.transcoding_task_id === taskId)) {
+          if (!controller.signal.aborted && data?.chapter_id === id && (!taskId || data.previous_task_id === taskId || data.transcoding_task_id === taskId)) {
             updateChapterLocally(id, {
               transcoding_status: data.transcoding_status,
+              transcoding_task_id: data.transcoding_task_id,
               transcoding_progress: data.transcoding_progress,
               transcoding_error: data.transcoding_error,
               ...(data.video_url ? { video_url: data.video_url } : {}),
@@ -1912,10 +1694,14 @@ export default function CourseCatalogPage() {
           if (!controller.signal.aborted) console.warn('获取转码进度失败，将自动重试', error);
         }
       }
-      if (!controller.signal.aborted) timer = setTimeout(poll, 15000);
+      running = false;
+      if (!controller.signal.aborted && !document.hidden) timer = setTimeout(poll, 15000);
     };
+    const resume = () => { if (!document.hidden) void poll(); };
+    document.addEventListener('visibilitychange', resume);
     void poll();
     return () => {
+      document.removeEventListener('visibilitychange', resume);
       controller.abort();
       clearTimeout(timer);
     };

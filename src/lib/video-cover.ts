@@ -28,11 +28,12 @@ export function extractVideoFirstFrame(file: File, signal: AbortSignal): Promise
     function capture() {
       try {
         const canvas = document.createElement('canvas');
-        canvas.width = video.videoWidth;
-        canvas.height = video.videoHeight;
+        const scale = Math.min(1, 960 / Math.max(1, video.videoWidth, video.videoHeight));
+        canvas.width = Math.round(video.videoWidth * scale);
+        canvas.height = Math.round(video.videoHeight * scale);
         const ctx = canvas.getContext('2d');
         if (!ctx || !canvas.width || !canvas.height) return finish(null);
-        ctx.drawImage(video, 0, 0);
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
         const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height);
         const isDark = !data.some((value, i) => i % 4 !== 3 && value > 10);
         if (isDark) {
@@ -42,7 +43,13 @@ export function extractVideoFirstFrame(file: File, signal: AbortSignal): Promise
           video.currentTime = nextTime;
           return;
         }
-        finish(canvas.toDataURL('image/jpeg', 0.8));
+        canvas.toBlob(blob => {
+          if (settled || !blob) return finish(null);
+          const reader = new FileReader();
+          reader.onload = () => finish(typeof reader.result === 'string' ? reader.result : null);
+          reader.onerror = cancel;
+          reader.readAsDataURL(blob);
+        }, 'image/jpeg', 0.8);
       } catch {
         cancel();
       }

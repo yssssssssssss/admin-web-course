@@ -355,3 +355,11 @@ npm start
 - 监控服务器资源使用情况，及时调整配置
 
 本部署手册专门针对 Next.js + Supabase + Tencent Cloud VOD 技术栈的项目定制，涵盖了从环境准备到项目部署、进程管理、Web 服务器配置及 SSL 证书配置的完整流程。
+
+### 课程权限和视频上传升级
+
+1. 在测试数据库按文件名顺序执行 `migration/sql/` 下的 001、002、003 脚本。确认后在目标数据库执行同一版本。视频迁移保留历史任务编号，并回填可识别的数字文件编号。
+2. 在点播应用配置 3.0 HTTP 回调，启用「视频上传完成」与「任务流状态变更」。通过腾讯云 ModifyEventConfig 配置 SignKey，在服务端设置同值的 `TENCENT_VOD_CALLBACK_SIGN_KEY`。签名错误的通知会返回 403。
+3. 保持现有 `JWT_SECRET`。只有旧版未签名会话的账号需重新登录。密码哈希写入默认关闭，确认所有共享账号库的服务均能识别 scrypt-v1，且 users.user_code 可保存 171 个字符后，再设置 `MIGRATE_LOGIN_PASSWORDS=true`。切换后旧账号在成功登录时逐个迁移。回退应用时须保留哈希验证能力。
+4. 在干净检出运行 `npm ci`、`npm test` 和 `npm run build`，通过后设置目标 `HOST`，运行 `npm run deploy:prod`。服务器继续提供自己的环境配置。
+5. 用独立测试课程检查跨小程序权限、保存失败后刷新重试及转码回调。排查时通过上传编号关联 vod_uploads.id、file_id、task_id 和课程章节；待保存草稿可在同一课程重新打开上传窗口恢复。
