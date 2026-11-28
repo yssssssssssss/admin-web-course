@@ -129,6 +129,7 @@ export function VideoUploadModal({
   // 只保留图片URL状态用于显示在封面区域，但不用于预览弹窗
   const [previewImageUrl, setPreviewImageUrl] = useState<string | null>(null);
   const [uploadedVideo, setUploadedVideo] = useState<UploadedVideo | null>(null);
+  const uploadIdRef = useRef("");
   const submitting = useRef(false);
   const [statusMessage, setStatusMessage] = useState("");
   const [validationError, setValidationError] = useState<string | null>(null);
@@ -160,37 +161,36 @@ export function VideoUploadModal({
     return () => controller.abort();
   }, [isOpen, videoFile, coverImage]);
 
-  const fetchUploadSignature = useCallback(async () => {
+  const courseId = currentCourseInfo.course_id;
+  useEffect(() => {
+    if (!isOpen || !courseId) return;
+    const controller = new AbortController();
+    const query = new URLSearchParams({courseId});
     try {
-      console.log('开始获取上传签名');
-      const response = await fetch("/api/tencent/upload-signature");
-      const data = await response.json();
-      
-      if (!response.ok) {
-        const errorMsg = data.error || `获取上传签名失败，状态码: ${response.status}`;
-        console.error(errorMsg);
-        throw new Error(errorMsg);
-      }
-      
-      if (!data.signature || typeof data.signature !== 'string') {
-        const errorMsg = "获取的签名格式不正确或为空";
-        console.error(errorMsg, data);
-        throw new Error(errorMsg);
-      }
-      
-      console.log('获取上传签名成功');
-      return data.signature;
-    } catch (error) {
-      console.error('获取上传签名过程中出错:', error);
-      // 重新抛出错误，让调用方知道签名获取失败
-      throw error;
-    }
-  }, []);
+      const receipt = JSON.parse(localStorage.getItem('vod-receipt-' + courseId) || 'null');
+      if (receipt) { query.set('uploadId', receipt.chapterId); query.set('fileId', receipt.fileId); }
+    } catch { /* Storage may be unavailable. The server also receives upload events. */ }
+    void fetch('/api/tencent/upload-signature?' + query, {signal: controller.signal, cache: 'no-store'})
+      .then(async response => {
+        if (!response.ok) throw new Error('读取待保存视频失败');
+        const {uploads} = await response.json();
+        const row = uploads?.[0];
+        if (!row || controller.signal.aborted || submitting.current || videoFileInputRef.current?.files?.length) return;
+        setUploadProgress(100);
+        setUploadedVideo({chapterId: row.id, fileId: row.file_id, videoUrl: row.media_url || ''});
+        setTitle(row.draft.title || '');
+        setCoverImage(row.draft.cover || '');
+        setSelectedChapterCategory(row.draft.category || '');
+        if (descriptionRef.current) descriptionRef.current.value = row.draft.description || '';
+        setStatusMessage('已找到上传完成的视频，可以继续保存章节');
+      }).catch(() => { if (!controller.signal.aborted) setValidationError('暂时无法读取待保存的视频，可重新打开上传窗口重试'); });
+    return () => controller.abort();
+  }, [courseId, isOpen]);
 
   const refreshMediaInfo = useCallback(async (fileId: string) => {
     try {
       console.log(`开始获取媒体信息，fileId: ${fileId}`);
-      const response = await fetch(`/api/tencent/media-info?fileId=${fileId}`);
+      const response = await fetch(`/api/tencent/media-info?fileId=${fileId}&uploadId=${uploadIdRef.current}`);
       const data = await response.json();
       
       if (!response.ok) {
@@ -305,7 +305,7 @@ export function VideoUploadModal({
       return;
     }
     
-    if (!videoFile) {
+    if (!videoFile && !uploadedVideo) {
       setValidationError("请选择视频文件");
       return;
     }
@@ -318,8 +318,8 @@ export function VideoUploadModal({
         'asf', 'mpg', 'webm', 'mkv', 'm3u8', 'wm', 'asx', 'ram', 'mpe', 'vob',
         'dat', 'mp4v', 'm4v', 'f4v', 'mxf', 'qt', 'ogg'
       ];
-      const fileExtension = videoFile.name.split('.').pop()?.toLowerCase();
-      if (!fileExtension || !ALLOWED_VIDEO_EXTENSIONS.includes(fileExtension)) {
+      const fileExtension = videoFile?.name.split('.').pop()?.toLowerCase();
+      if (!uploadedVideo && (!fileExtension || !ALLOWED_VIDEO_EXTENSIONS.includes(fileExtension))) {
         setValidationError("请上传以下格式的视频：WMV、RM、MOV、MPEG、MP4、3GP、FLV、AVI、RMVB、TS、ASF、MPG、WEBM、MKV、M3U8、WM、ASX、RAM、MPE、VOB、DAT、MP4V、M4V、F4V、MXF、QT、OGG");
         return;
       }
@@ -329,7 +329,7 @@ export function VideoUploadModal({
     let uploaded = uploadedVideo;
     try {
       if (!currentCourseInfo.course_id) throw new Error("请先选择课程");
-      if (!uploaded) {
+      if (!uploaded && videoFile) {
         setState("uploading");
         setUploadProgress(0);
         setStatusMessage("正在连接腾讯云点播…");
@@ -340,7 +340,16 @@ export function VideoUploadModal({
         const hex = Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("");
         const chapterId = [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join("-");
         const TcVod = (await import("vod-js-sdk-v6")).default;
-        const tcVod = new TcVod({ getSignature: fetchUploadSignature });
+        uploadIdRef.current = chapterId;
+        const tcVod = new TcVod({getSignature: async () => {
+          const response = await fetch('/api/tencent/upload-signature', {
+            method: 'POST', headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({courseId, uploadId: chapterId, draft: {title, description, cover: coverImage, category: selectedChapterCategory}}),
+          });
+          const auth = await response.json();
+          if (!response.ok) throw new Error(auth.error || '无法获取上传凭证');
+          return auth.signature;
+        }});
         const uploader = tcVod.upload({
           mediaFile: videoFile,
           mediaName: title,
@@ -354,9 +363,12 @@ export function VideoUploadModal({
 
         const result = await uploader.done();
         uploaded = { fileId: result.fileId, videoUrl: result.video?.url || "", chapterId };
+        try { localStorage.setItem('vod-receipt-' + courseId, JSON.stringify({fileId: result.fileId, chapterId})); } catch {}
         setUploadedVideo(uploaded);
         setUploadProgress(100);
       }
+      if (!uploaded) throw new Error("请选择视频文件");
+      uploadIdRef.current = uploaded.chapterId;
       setState("saving");
       setStatusMessage("文件已上传，正在保存章节…");
       let videoUrl = uploaded.videoUrl;
@@ -419,6 +431,7 @@ export function VideoUploadModal({
       });
       const saved = await response.json();
       if (!response.ok || !saved.chapter?.id) throw new Error(saved.error || "未收到章节保存确认");
+      try { localStorage.removeItem('vod-receipt-' + courseId); } catch {}
       onSuccess?.({ chapter: saved.chapter });
       resetAndClose();
     } catch (error) {
@@ -431,7 +444,7 @@ export function VideoUploadModal({
       submitting.current = false;
       setState("idle");
     }
-  }, [title, coverImage, videoFile, uploadedVideo, fetchUploadSignature, refreshMediaInfo, currentCourseInfo, onSuccess, previewImageUrl, uploadCoverFile, resetAndClose, chapterCategories, chapters, selectedChapterCategory]);
+  }, [title, coverImage, videoFile, uploadedVideo, courseId, refreshMediaInfo, currentCourseInfo, onSuccess, previewImageUrl, uploadCoverFile, resetAndClose, chapterCategories, chapters, selectedChapterCategory]);
 
   // 处理点击外部关闭弹窗
   useEffect(() => {
@@ -662,10 +675,10 @@ export function VideoUploadModal({
                       setVideoFile(file);
                     }
                   }}
-                  className={videoFile ? "hidden" : "peer absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0"}
+                  className={videoFile || uploadedVideo ? "hidden" : "peer absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0"}
                   disabled={disabled}
                 />
-                {videoFile ? (
+                {uploadedVideo && !videoFile ? <p className="p-5">视频文件已上传，可继续保存章节</p> : videoFile ? (
                   <div className="space-y-3 rounded-xl border border-slate-600 bg-slate-700/50 p-4">
                     <LocalVideoPreview file={videoFile} poster={previewImageUrl || undefined} />
                     <div className="flex items-center justify-between gap-3">

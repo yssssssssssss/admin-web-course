@@ -1,3 +1,4 @@
+import {mediaAccess} from '@/lib/vod-access'
 import { NextResponse } from 'next/server'
 import { isTencentConfigured, updateVodCover } from '@/lib/tencent'
 
@@ -12,6 +13,8 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: '缺少 fileId 或 coverUrl' }, { status: 400 })
   }
   try {
+    const access = await mediaAccess(body.fileId)
+    if (access.error) return access.error
     const data = await updateVodCover(body.fileId, body.coverUrl)
     return NextResponse.json({ ok: true, data })
   } catch (error) {

@@ -6,6 +6,7 @@ import React, { useState, useRef, useEffect } from 'react';
 
 // 定义章节数据类型
 interface ChapterData {
+  uploadId?: string;
   id: string;
   title: string;
   description?: string | null;
@@ -17,6 +18,7 @@ interface ChapterData {
 
 // 表单验证状态接口
 interface FormErrors {
+  uploadId?: string;
   title?: string;
   description?: string;
   cover_image_url?: string;
@@ -40,6 +42,7 @@ const ChapterEditModal: React.FC<ChapterEditModalProps> = ({
   onSave
 }) => {
   // 表单状态
+  const uploadIdRef = useRef('');
   const [formData, setFormData] = useState<ChapterData>(chapter || {} as ChapterData);
   const [originalFormData, setOriginalFormData] = useState<ChapterData>(chapter || {} as ChapterData);
   const [newCoverUrl, setNewCoverUrl] = useState<string | null>(null);
@@ -164,11 +167,14 @@ const ChapterEditModal: React.FC<ChapterEditModalProps> = ({
   // 获取上传签名
   const fetchUploadSignature = async () => {
     try {
-      const response = await fetch("/api/tencent/upload-signature");
+      const response = await fetch("/api/tencent/upload-signature", {
+        method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({chapterId: chapter?.id})
+      });
       const result = await response.json();
       if (!response.ok) {
         throw new Error(result.error || "获取上传签名失败");
       }
+      uploadIdRef.current = result.uploadId;
       return result.signature as string;
     } catch (error) {
       console.error('获取上传签名失败:', error);
@@ -179,7 +185,7 @@ const ChapterEditModal: React.FC<ChapterEditModalProps> = ({
   // 刷新媒体信息
   const refreshMediaInfo = async (fileId: string) => {
     try {
-      const response = await fetch(`/api/tencent/media-info?fileId=${fileId}`);
+      const response = await fetch(`/api/tencent/media-info?fileId=${fileId}&uploadId=${uploadIdRef.current}`);
       if (!response.ok) {
         throw new Error(`获取媒体信息失败: ${response.status}`);
       }
@@ -367,6 +373,7 @@ const ChapterEditModal: React.FC<ChapterEditModalProps> = ({
         // 添加转码状态和任务ID到保存数据
         updateData.transcoding_status = transcodingStatus;
         // 确保transcoding_task_id不为空
+        updateData.uploadId = uploadIdRef.current;
         updateData.transcoding_task_id = transcodingTaskId || `edit_${Date.now()}_fallback`;
       }
 

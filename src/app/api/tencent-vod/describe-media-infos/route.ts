@@ -1,3 +1,4 @@
+import {mediaAccess} from '@/lib/vod-access'
 import { NextRequest, NextResponse } from 'next/server';
 import * as tencentcloud from 'tencentcloud-sdk-nodejs';
 
@@ -23,6 +24,10 @@ export async function GET(request: NextRequest) {
       );
     }
 
+    for (const id of fileIds) {
+      const access = await mediaAccess(id)
+      if (access.error) return access.error
+    }
     const secretId = process.env.TENCENT_SECRET_ID;
     const secretKey = process.env.TENCENT_SECRET_KEY;
     if (!secretId || !secretKey) {

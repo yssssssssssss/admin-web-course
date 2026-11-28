@@ -96,7 +96,8 @@ export const isTencentConfigured = (): boolean => {
 }
 
 // API endpoint helpers for server-side operations
-export const applyUpload = async (options: { 
+export const applyUpload = async (options: {
+  courseId: string;
   mediaName?: string; 
   mediaType?: string; 
   coverType?: string; 

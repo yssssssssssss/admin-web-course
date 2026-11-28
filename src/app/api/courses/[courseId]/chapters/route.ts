@@ -1,6 +1,8 @@
+import {logVodEvent} from '@/lib/vod-log'
+import {mediaAccess} from '@/lib/vod-access'
+import { courseAccess } from '@/lib/course-access'
 import { NextResponse } from 'next/server';
 import { getSupabaseServiceClient } from '@/lib/supabase';
-import { getSessionUser } from '@/lib/server-session';
 
 // 定义章节数据类型
 interface Chapter {
@@ -30,46 +32,13 @@ export async function GET(request: Request, { params }: { params: Promise<{ cour
       return NextResponse.json({ error: '无效的课程ID' }, { status: 400 });
     }
 
-    // 获取会话用户，确保用户已登录
-    const sessionUser = await getSessionUser();
-    if (!sessionUser) {
-      return NextResponse.json({ error: '用户未登录' }, { status: 401 });
-    }
-
-    // 获取Supabase客户端
-    const supabase = getSupabaseServiceClient();
-
-    // 先验证课程是否属于当前用户
-    let { data: courseData, error: courseError } = await supabase
-      .from('courses')
-      .select('user_id')
-      .eq('id', courseId)
-      .maybeSingle();
-    if (courseError || !courseData) {
-      const r2 = await supabase
-        .from('courses')
-        .select('user_id')
-        .eq('course_id', courseId)
-        .maybeSingle();
-      courseData = r2.data as any
-      courseError = r2.error
-    }
-
-    if (courseError || !courseData) {
-      console.error('课程不存在:', courseError);
-      return NextResponse.json({ error: '课程不存在' }, { status: 404 });
-    }
-
-    // 检查课程是否属于当前用户
-    if (courseData.user_id !== sessionUser.userId) {
-      return NextResponse.json({ error: '无权访问该课程' }, { status: 403 });
-    }
-    
-    // 查询章节分类信息
+    const access = await courseAccess(courseId)
+    if (access.error) return access.error
+    const supabase = getSupabaseServiceClient()
     const { data: categoryData, error: categoryError } = await supabase
       .from('chapters_category')
       .select('*')
-      .eq('course_id', courseId)
+      .eq('course_id', access.courseId)
       .order('chapters_sort', { ascending: true });
 
     if (categoryError) {
@@ -83,7 +52,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ cour
       .select(`
         id, title, category_id, chapter_number, description, created_at, cover_image_url, video_url, course_id, transcoding_status, transcoding_task_id, transcoding_error
       `)
-      .eq('course_id', courseId);
+      .eq('course_id', access.courseId);
     
     if (chaptersError) {
       console.error('查询章节失败:', chaptersError);
@@ -158,6 +127,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ cou
     }
 
     
+    const access = await courseAccess(courseId)
+    if (access.error) return access.error
+    const supabase = getSupabaseServiceClient();
+    const actualCourseId = access.courseId;
+    const sessionUser = access.session;
     // 解析请求体 - 只解析一次
     const requestBody = await request.json().catch(() => ({}));
     
@@ -176,23 +150,6 @@ export async function POST(request: Request, { params }: { params: Promise<{ cou
       }
       
       // 验证通过后，添加课程所属章节分类视频，目标表是chapters_category
-      const supabase = getSupabaseServiceClient();
-      //console.log('添加章节分类数据:', { chapter_group, courseId });
-      
-      // 首先验证课程ID是否存在
-      const { data: courseExists, error: courseCheckError } = await supabase
-        .from('courses')
-        .select('id, course_id')
-        .or(`id.eq.${courseId},course_id.eq.${courseId}`)
-        .maybeSingle();
-      
-      if (courseCheckError || !courseExists) {
-        return NextResponse.json({ error: '课程不存在或课程ID无效' }, { status: 400 });
-      }
-      
-      // 使用正确的课程ID（优先使用course_id，如果存在）
-      const actualCourseId = courseExists.course_id || courseExists.id;
-      
       // 检查是否已存在相同名称的章节分类
       // 根据错误日志，数据库表只有 chapters_category 列，没有 chapter_group 列
       const { data: existingCategory, error: existingErr } = await supabase
@@ -255,36 +212,6 @@ export async function POST(request: Request, { params }: { params: Promise<{ cou
       });
     }
     
-    // 以下是原有视频章节添加逻辑
-    // 获取会话用户，确保用户已登录
-    const sessionUser = await getSessionUser();
-    if (!sessionUser) {
-      return NextResponse.json({ error: '用户未登录' }, { status: 401 });
-    }
-
-    // 获取Supabase客户端
-    const supabase = getSupabaseServiceClient();
-
-    // 先验证课程是否存在
-    const { data: courseData, error: courseError } = await supabase
-      .from('courses')
-      .select('user_id, id, course_id')
-      .or(`id.eq.${courseId},course_id.eq.${courseId}`)
-      .maybeSingle();
-    
-    if (courseError || !courseData) {
-      console.error('课程不存在:', courseError);
-      return NextResponse.json({ error: '课程不存在' }, { status: 404 });
-    }
-    
-    // 使用正确的课程ID
-    const actualCourseId = courseData.course_id || courseData.id;
-
-    // 检查课程是否属于当前用户
-    if (courseData.user_id !== sessionUser.userId) {
-      return NextResponse.json({ error: '无权访问该课程' }, { status: 403 });
-    }
-
     // 使用之前解析的requestBody作为addChapter数据
     const addChapter: AddChapter = {
       title: requestBody.title || '',
@@ -297,17 +224,22 @@ export async function POST(request: Request, { params }: { params: Promise<{ cou
       transcoding_status: requestBody.transcoding_status || 'PENDING',
       transcoding_task_id: requestBody.transcoding_task_id || ''
     };
+    if (addChapter.category_id) {
+      const {data: category} = await supabase.from('chapters_category').select('id')
+        .eq('course_id', actualCourseId).eq('id', addChapter.category_id).maybeSingle()
+      if (!category) return NextResponse.json({error:'章节分类无效'}, {status:400})
+    }
     // 验证添加章节数据：标题不能为空
     if (!addChapter.title) {
       return NextResponse.json({ error: '视频标题不能为空' }, { status: 400 });
     }
-   // 获取课程标题作为class_name
-    const { data: courseTitleData } = await supabase
-      .from('courses')
-      .select('title')
-      .or(`id.eq.${actualCourseId},course_id.eq.${actualCourseId}`)
-      .maybeSingle();
-    
+    let taskId: string | null = null
+    if (addChapter.transcoding_task_id || requestBody.uploadChapterId) {
+      const media = await mediaAccess(addChapter.transcoding_task_id, requestBody.uploadChapterId)
+      if (media.error) return media.error
+      if (media.courseId !== actualCourseId || media.record?.replacement_id) return NextResponse.json({error: '视频归属不符'}, {status: 403})
+      taskId = media.record?.task_id || null
+    }
     // 验证通过后，添加课程所属章节视频，目标表是course_chapters，
     const { data: chapterData, error: chapterError } = await supabase
       .from('course_chapters')
@@ -321,10 +253,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ cou
         cover_image_url: addChapter.cover_image_url,
         video_url: addChapter.video_url,
         chapter_group: addChapter.chapter_group,
-        class_name: courseTitleData?.title || '未命名课程',
+        class_name: access.course.title || '未命名课程',
         user_id: sessionUser.userId,
         transcoding_status: addChapter.transcoding_status,
-        transcoding_task_id: addChapter.transcoding_task_id
+        vod_file_id: addChapter.transcoding_task_id || null,
+        transcoding_task_id: taskId
       })
       .select('*')
       .single();
@@ -336,14 +269,22 @@ export async function POST(request: Request, { params }: { params: Promise<{ cou
           .eq('id', requestBody.uploadChapterId)
           .eq('course_id', actualCourseId)
           .eq('user_id', sessionUser.userId)
-          .eq('transcoding_task_id', addChapter.transcoding_task_id)
+          .eq('vod_file_id', addChapter.transcoding_task_id)
           .maybeSingle();
-        if (saved) return NextResponse.json({ chapter: saved });
+        if (saved) {
+          await supabase.from('vod_uploads').update({saved: true}).eq('id', requestBody.uploadChapterId).eq('user_id', sessionUser.userId);
+          return NextResponse.json({chapter: saved});
+        }
       }
       if (chapterError) {
         console.error('添加视频失败:', chapterError);
         return NextResponse.json({ error: '添加视频失败' }, { status: 500 });
       }
+      if (requestBody.uploadChapterId) {
+        const {error} = await supabase.from('vod_uploads').update({saved: true}).eq('id', requestBody.uploadChapterId).eq('user_id', sessionUser.userId)
+        if (error) return NextResponse.json({error: '章节已保存，请重试确认'}, {status: 503})
+      }
+      logVodEvent('chapter_saved', {chapterId: chapterData.id, fileId: addChapter.transcoding_task_id, taskId: taskId || undefined})
       // 返回添加的视频数据
       return NextResponse.json({ chapter: chapterData });
 

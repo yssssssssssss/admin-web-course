@@ -126,10 +126,13 @@ export function VideoEditModal({
     }
   }, []);
 
+  const uploadIdRef = useRef('');
   const fetchUploadSignature = useCallback(async () => {
     try {
       console.log('开始获取上传签名');
-      const response = await fetch("/api/tencent/upload-signature");
+      const response = await fetch("/api/tencent/upload-signature", {
+        method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({chapterId: chapter?.id})
+      });
       const data = await response.json();
       
       if (!response.ok) {
@@ -145,17 +148,18 @@ export function VideoEditModal({
       }
       
       console.log('获取上传签名成功');
+      uploadIdRef.current = data.uploadId;
       return data.signature;
     } catch (error) {
       console.error('获取上传签名过程中出错:', error);
       throw error;
     }
-  }, []);
+  }, [chapter?.id]);
 
   const refreshMediaInfo = useCallback(async (fileId: string) => {
     try {
       console.log(`开始获取媒体信息，fileId: ${fileId}`);
-      const response = await fetch(`/api/tencent/media-info?fileId=${fileId}`);
+      const response = await fetch(`/api/tencent/media-info?fileId=${fileId}&uploadId=${uploadIdRef.current}`);
       const data = await response.json();
       
       if (!response.ok) {
@@ -581,7 +585,8 @@ export function VideoEditModal({
           cover_image_url: finalCoverImage,
           video_url: finalPlaybackUrl, // 使用最终确定的正式云点播URL
           class_name: currentCourseInfo.title || '未命名课程',
-          transcoding_task_id: finalSessionContext, // 保存用于回调匹配的标识，确保不为空
+          uploadId: uploadIdRef.current,
+          transcoding_task_id: vodFileId || finalSessionContext, // 保存用于回调匹配的标识，确保不为空
           transcoding_status: videoFile ? 'PROCESSING' : chapter.transcoding_status || 'FINISH'
         };
         

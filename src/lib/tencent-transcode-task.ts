@@ -38,7 +38,7 @@ export function readTranscodeTask(detail: DescribeTaskDetailResponse) {
   return { status: 'PROCESSING', progress } as const
 }
 
-export async function describeTranscodeTask(identifier: string) {
+async function fetchTranscodeTask(identifier: string) {
   const client = vodClient()
   const app = application()
   let taskId = identifier
@@ -49,5 +49,24 @@ export async function describeTranscodeTask(identifier: string) {
     if (!task?.TaskId) return null
     taskId = task.TaskId
   }
-  return readTranscodeTask(await client.DescribeTaskDetail({ ...app, TaskId: taskId }))
+  const state = readTranscodeTask(await client.DescribeTaskDetail({ ...app, TaskId: taskId }))
+  return state ? {...state, taskId} : null
+}
+
+const inFlightTasks = new Map<string, ReturnType<typeof fetchTranscodeTask>>()
+
+export function describeTranscodeTask(identifier: string) {
+  const existing = inFlightTasks.get(identifier)
+  if (existing) return existing
+  const task = fetchTranscodeTask(identifier).finally(() => inFlightTasks.delete(identifier))
+  inFlightTasks.set(identifier, task)
+  return task
+}
+
+export function startChapterTranscode(fileId: string, sessionId: string) {
+  return vodClient().ProcessMediaByProcedure({...application(), FileId: fileId,
+    ProcedureName: process.env.TENCENT_PROCEDURE_NAME || 'transcodeMP4', SessionId: sessionId})
+}
+export async function fileForHistoricalTask(taskId: string) {
+  return (await vodClient().DescribeTaskDetail({...application(), TaskId: taskId})).ProcedureTask?.FileId
 }

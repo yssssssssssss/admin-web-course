@@ -1,3 +1,5 @@
+import {courseAccess} from '@/lib/course-access'
+import {getSessionUser} from '@/lib/server-session'
 import { NextResponse } from 'next/server'
 import { getSupabaseServiceClient } from '@/lib/supabase'
 import { describeVodMedia, describeTranscodeTask } from '@/lib/tencent-transcode-task'
@@ -20,12 +22,13 @@ const getMediaTranscodeState = (info: any) => {
     .filter(Boolean)
 
   return {
-    isComplete: statuses.some((status) => status === 'SUCCESS' || status === 'FINISH') || hasTranscodedVideoOutput(info),
+    isComplete: hasTranscodedVideoOutput(info),
     isFailed: statuses.some((status) => status === 'FAIL' || status === 'FAILED' || status === 'TERMINATED'),
   }
 }
 
 export async function GET(request: Request) {
+  if (!await getSessionUser()) return NextResponse.json({error: '请先登录'}, {status: 401})
   const { searchParams } = new URL(request.url)
   const taskId = searchParams.get('taskId')
   const chapterId = searchParams.get('chapterId')
@@ -40,7 +43,7 @@ export async function GET(request: Request) {
     // 1. 从数据库获取当前转码状态
     let query = supabase
       .from('course_chapters')
-      .select('id, title, video_url, transcoding_status, transcoding_task_id, transcoding_error')
+      .select('id, course_id, vod_file_id, title, video_url, transcoding_status, transcoding_task_id, transcoding_error')
       .limit(1)
     
     // 根据提供的参数选择查询条件
@@ -59,64 +62,10 @@ export async function GET(request: Request) {
     
     const chapter = chapters?.[0]
     
-    // 如果没有找到章节，但是有taskId，直接查询腾讯云的转码状态
-    if (!chapter && taskId) {
-      try {
-        // 直接查询腾讯云获取最新状态
-        const mediaData = await describeVodMedia([taskId])
-        
-        // 解析媒体信息
-        const mediaInfoSet = getMediaInfoSet(mediaData)
-        if (mediaInfoSet.length > 0) {
-          const info = mediaInfoSet[0]
-          
-          const { isComplete: isTranscodeComplete, isFailed: isTranscodeFailed } = getMediaTranscodeState(info)
-          
-          // 获取转码后的视频URL
-          const bestUrl = isTranscodeComplete ? pickBestVideoUrl(info) : ''
-          
-          // 查找使用该taskId的章节
-          const { data: chaptersWithTaskId, error: chaptersError } = await supabase
-            .from('course_chapters')
-            .select('id')
-            .eq('transcoding_task_id', taskId)
-            .limit(1)
-          
-          if (chaptersError) {
-            console.error('查询使用该taskId的章节失败:', chaptersError)
-          } else if (chaptersWithTaskId && chaptersWithTaskId.length > 0) {
-            // 更新章节的转码状态和视频URL
-            const updatePayload: Record<string, string> = {
-              transcoding_status: isTranscodeComplete ? 'FINISH' : isTranscodeFailed ? 'FAILED' : 'PROCESSING',
-            }
-            if (bestUrl) updatePayload.video_url = bestUrl
+    if (!chapter) return NextResponse.json({error: '未找到对应的转码任务'}, {status: 404})
+    const access = await courseAccess(chapter.course_id)
+    if (access.error) return access.error
 
-            await supabase
-              .from('course_chapters')
-              .update(updatePayload)
-              .eq('id', chaptersWithTaskId[0].id)
-          }
-          
-          // 返回转码状态，即使没有找到章节
-          return NextResponse.json({
-            success: true,
-            data: {
-              transcoding_status: isTranscodeComplete ? 'FINISH' : isTranscodeFailed ? 'FAILED' : 'PROCESSING',
-              transcoding_task_id: taskId,
-              video_url: bestUrl
-            }
-          })
-        } else {
-          return NextResponse.json({ error: '未找到对应的转码任务' }, { status: 404 })
-        }
-      } catch (tencentError) {
-        console.error('查询腾讯云转码状态失败:', tencentError)
-        return NextResponse.json({ error: '查询转码状态失败' }, { status: 500 })
-      }
-    } else if (!chapter) {
-      return NextResponse.json({ error: '未找到对应的转码任务' }, { status: 404 })
-    }
-    
     // 2. 需要查询腾讯云的场景：
     // - 仍在处理中
     // - 已完成但video_url为空（用于历史回填）
@@ -132,9 +81,9 @@ export async function GET(request: Request) {
 
     let progress: number | null = null
     let task = null
-    if (latestStatus === 'PROCESSING' && chapter.transcoding_task_id) {
+    if (latestStatus === 'PROCESSING' && (chapter.transcoding_task_id || chapter.vod_file_id)) {
       try {
-        task = await describeTranscodeTask(chapter.transcoding_task_id)
+        task = await describeTranscodeTask(chapter.transcoding_task_id || chapter.vod_file_id)
       } catch (error) {
         console.warn('无法读取腾讯云任务详情，回退到媒体状态', error)
       }
@@ -150,7 +99,7 @@ export async function GET(request: Request) {
       try {
         // 获取最新媒体信息，使用chapter的transcoding_task_id而不是taskId参数
         // 因为当使用chapterId查询时，taskId参数可能为空
-        const mediaFileId = chapter.transcoding_task_id || chapter.id
+        const mediaFileId = chapter.vod_file_id || chapter.transcoding_task_id
         const mediaData = await describeVodMedia([mediaFileId])
         
         // 解析媒体信息
@@ -188,15 +137,16 @@ export async function GET(request: Request) {
       }
     }
     
-    if (latestStatus !== chapter.transcoding_status || latestVideoUrl !== chapter.video_url || latestError !== chapter.transcoding_error) {
+    const resolvedTask = task?.taskId || chapter.transcoding_task_id
+    if (resolvedTask !== chapter.transcoding_task_id || latestStatus !== chapter.transcoding_status || latestVideoUrl !== chapter.video_url || latestError !== chapter.transcoding_error) {
       // 回调或替换视频可能先完成，避免旧查询覆盖新任务。
-      const { data: saved, error } = await supabase.from('course_chapters')
-        .update({ transcoding_status: latestStatus, video_url: latestVideoUrl, transcoding_error: latestError })
+      let update = supabase.from('course_chapters')
+        .update({ transcoding_task_id: resolvedTask, transcoding_status: latestStatus, video_url: latestVideoUrl, transcoding_error: latestError })
         .eq('id', chapter.id)
-        .eq('transcoding_task_id', chapter.transcoding_task_id)
         .eq('transcoding_status', chapter.transcoding_status)
-        .select('id')
-        .maybeSingle()
+      update = chapter.transcoding_task_id == null ? update.is('transcoding_task_id', null) : update.eq('transcoding_task_id', chapter.transcoding_task_id)
+      if (chapter.vod_file_id) update = update.eq('vod_file_id', chapter.vod_file_id)
+      const {data: saved,error} = await update.select('id').maybeSingle()
       if (error || !saved) return NextResponse.json({ error: '章节状态已变化或未能同步，请刷新' }, { status: error ? 500 : 409 })
     }
 
@@ -208,7 +158,8 @@ export async function GET(request: Request) {
         title: chapter.title,
         video_url: latestVideoUrl,
         transcoding_status: latestStatus,
-        transcoding_task_id: chapter.transcoding_task_id,
+        previous_task_id: chapter.transcoding_task_id,
+        transcoding_task_id: resolvedTask,
         transcoding_error: latestError
       }
     })

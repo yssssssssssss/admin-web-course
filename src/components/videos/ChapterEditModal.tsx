@@ -41,6 +41,7 @@ const ChapterEditModal: React.FC<ChapterEditModalProps> = ({
   onToast
 }) => {
   // 直接使用chapter初始化selectedChapter，避免状态同步问题
+  const uploadIdRef = useRef('');
   const [selectedChapter, setSelectedChapter] = useState<FullChapter>(chapter || {
     id: '',
     title: '',
@@ -76,11 +77,14 @@ const ChapterEditModal: React.FC<ChapterEditModalProps> = ({
   // 获取上传签名
   const fetchUploadSignature = async () => {
     try {
-      const response = await fetch("/api/tencent/upload-signature");
+      const response = await fetch("/api/tencent/upload-signature", {
+        method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({chapterId: chapter?.id})
+      });
       const result = await response.json();
       if (!response.ok) {
         throw new Error(result.error || "获取上传签名失败");
       }
+      uploadIdRef.current = result.uploadId;
       return result.signature as string;
     } catch (error) {
       console.error('获取上传签名失败:', error);
@@ -115,7 +119,7 @@ const ChapterEditModal: React.FC<ChapterEditModalProps> = ({
   // 刷新媒体信息
   const refreshMediaInfo = async (fileId: string) => {
     try {
-      const response = await fetch(`/api/tencent/media-info?fileId=${fileId}`);
+      const response = await fetch(`/api/tencent/media-info?fileId=${fileId}&uploadId=${uploadIdRef.current}`);
       if (!response.ok) {
         throw new Error(`获取媒体信息失败: ${response.status}`);
       }
@@ -252,7 +256,7 @@ const ChapterEditModal: React.FC<ChapterEditModalProps> = ({
                   await fetch(`/api/course-chapters/${selectedChapter.id}`, {
                     method: 'PATCH',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(updateData)
+                    body: JSON.stringify({...updateData, uploadId: uploadIdRef.current})
                   });
                   console.log('章节编辑数据库状态更新成功，转码状态:', transcodingStatus);
                 } catch (error) {
@@ -278,7 +282,7 @@ const ChapterEditModal: React.FC<ChapterEditModalProps> = ({
                   await fetch(`/api/course-chapters/${selectedChapter.id}`, {
                     method: 'PATCH',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(updateData)
+                    body: JSON.stringify({...updateData, uploadId: uploadIdRef.current})
                   });
                 } catch (error) {
                   console.error('章节编辑更新数据库状态失败:', error);
@@ -304,7 +308,7 @@ const ChapterEditModal: React.FC<ChapterEditModalProps> = ({
                 await fetch(`/api/course-chapters/${selectedChapter.id}`, {
                   method: 'PATCH',
                   headers: { 'Content-Type': 'application/json' },
-                  body: JSON.stringify(updateData)
+                  body: JSON.stringify({...updateData, uploadId: uploadIdRef.current})
                 });
               } catch (error) {
                 console.error('章节编辑更新数据库状态失败:', error);
@@ -330,7 +334,7 @@ const ChapterEditModal: React.FC<ChapterEditModalProps> = ({
               await fetch(`/api/course-chapters/${selectedChapter.id}`, {
                 method: 'PATCH',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(updateData)
+                body: JSON.stringify({...updateData, uploadId: uploadIdRef.current})
               });
             } catch (error) {
               console.error('章节编辑更新数据库状态失败:', error);
