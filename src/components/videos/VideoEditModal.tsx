@@ -378,7 +378,7 @@ export function VideoEditModal({
     try {
       const form = new FormData();
       form.append("file", file);
-      const res = await fetch("/api/cos/upload-cover", { method: "POST", body: form });
+      const res = await fetch(`/api/cos/upload-cover?chapterId=${encodeURIComponent(chapter?.id || '')}`, { method: "POST", body: form });
       const data = await res.json();
       if (!res.ok) {
         throw new Error(data.error || "封面上传失败");
@@ -397,7 +397,7 @@ export function VideoEditModal({
         setCoverUploading(false);
       }
     }
-  }, []);
+  }, [chapter?.id]);
 
   // 不再需要自动预览封面图片，移除预览功能
   const handleCoverPreview = useCallback((file: File) => {

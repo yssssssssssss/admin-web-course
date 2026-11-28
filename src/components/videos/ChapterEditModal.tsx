@@ -98,7 +98,7 @@ const ChapterEditModal: React.FC<ChapterEditModalProps> = ({
     try {
       const form = new FormData();
       form.append("file", file);
-      const res = await fetch("/api/cos/upload-cover", { method: "POST", body: form });
+      const res = await fetch(`/api/cos/upload-cover?chapterId=${encodeURIComponent(chapter?.id || '')}`, { method: "POST", body: form });
       const data = await res.json();
       if (!res.ok) {
         throw new Error(data.error || "封面上传失败");

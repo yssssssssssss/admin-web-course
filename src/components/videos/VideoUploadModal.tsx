@@ -236,7 +236,7 @@ export function VideoUploadModal({
     try {
       const form = new FormData();
       form.append("file", file);
-      const res = await fetch("/api/cos/upload-cover", { method: "POST", body: form });
+      const res = await fetch(`/api/cos/upload-cover?courseId=${encodeURIComponent(courseId || '')}`, { method: "POST", body: form });
       const data = await res.json();
       if (!res.ok) {
         throw new Error(data.error || "封面上传失败");
@@ -255,7 +255,7 @@ export function VideoUploadModal({
         setCoverUploading(false);
       }
     }
-  }, []);
+  }, [courseId]);
 
   // 处理关闭弹窗并重置状态
   const resetAndClose = useCallback(() => {
@@ -678,7 +678,10 @@ export function VideoUploadModal({
                   className={videoFile || uploadedVideo ? "hidden" : "peer absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0"}
                   disabled={disabled}
                 />
-                {uploadedVideo && !videoFile ? <p className="p-5">视频文件已上传，可继续保存章节</p> : videoFile ? (
+                {uploadedVideo && !videoFile ? <div className="flex items-center justify-between gap-3 p-5">
+                  <p>视频文件已上传，可继续保存章节</p>
+                  <button type="button" disabled={disabled} onClick={() => videoFileInputRef.current?.click()}>选择其他文件</button>
+                </div> : videoFile ? (
                   <div className="space-y-3 rounded-xl border border-slate-600 bg-slate-700/50 p-4">
                     <LocalVideoPreview file={videoFile} poster={previewImageUrl || undefined} />
                     <div className="flex items-center justify-between gap-3">

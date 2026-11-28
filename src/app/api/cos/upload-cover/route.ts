@@ -1,3 +1,4 @@
+import { courseAccess } from '@/lib/course-access'
 import { NextResponse } from 'next/server'
 import COS from 'cos-nodejs-sdk-v5'
 
@@ -13,6 +14,10 @@ const getCosClient = () => {
 }
 
 export async function POST(request: Request) {
+  const query = new URL(request.url).searchParams
+  const chapter = query.get('chapterId')
+  const access = await courseAccess(chapter || query.get('courseId'), !!chapter)
+  if (access.error) return access.error
   // 获取配置（兼容 TENCENT_COS_ 和 COS_ 前缀）
   const bucket = process.env.TENCENT_COS_BUCKET || process.env.COS_BUCKET || ''
   const region = process.env.TENCENT_COS_REGION || process.env.COS_REGION || ''
@@ -24,7 +29,7 @@ export async function POST(request: Request) {
 
   const form = await request.formData().catch(() => null)
   const file = form?.get('file') as File | null
-  if (!file) {
+  if (!(file instanceof File)) {
     return NextResponse.json({ error: '缺少 file 字段' }, { status: 400 })
   }
 

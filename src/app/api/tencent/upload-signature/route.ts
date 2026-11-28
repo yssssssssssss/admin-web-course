@@ -1,7 +1,6 @@
 import {logVodEvent} from '@/lib/vod-log'
 import { createHmac, randomBytes, randomUUID } from 'node:crypto'
 import { NextResponse } from 'next/server'
-import { mediaAccess } from '@/lib/vod-access'
 import { courseAccess, isUuid } from '@/lib/course-access'
 import { getSupabaseServiceClient } from '@/lib/supabase'
 
@@ -43,13 +42,20 @@ export async function GET(request: Request) {
   const access = await courseAccess(new URL(request.url).searchParams.get('courseId'))
   if (access.error) return access.error
   const query = new URL(request.url).searchParams
-  if (query.has('uploadId') && query.has('fileId')) {
-    const recovery = await mediaAccess(query.get('fileId'), query.get('uploadId'))
-    // A stale receipt from another account must not disclose its draft.
-    if (recovery.error && recovery.error.status !== 404) return recovery.error
+  const db = getSupabaseServiceClient()
+  const pending = () => db.from('vod_uploads').select('id,file_id,media_url,draft')
+    .eq('course_id', access.courseId).eq('user_id', access.session.userId)
+    .eq('saved', false).is('replacement_id', null)
+  const {data, error} = await pending().not('file_id', 'is', null).order('created_at')
+  if (error) return NextResponse.json({error: '读取待保存视频失败'}, {status: 503})
+  const uploadId = query.get('uploadId')
+  const fileId = query.get('fileId') || ''
+  if (isUuid(uploadId) && /^\d{1,32}$/.test(fileId) && !data.some(row => row.id === uploadId)) {
+    // A local SDK receipt can restore the form before the cloud notification arrives.
+    // mediaAccess verifies ownership with VOD when the user actually saves.
+    const {data: draft,error: readError} = await pending().eq('id',uploadId).is('file_id',null).maybeSingle()
+    if (readError) return NextResponse.json({error:'暂时无法读取上传记录'}, {status:503})
+    if (draft) data.unshift({...draft,file_id:fileId})
   }
-  const {data, error} = await getSupabaseServiceClient().from('vod_uploads')
-    .select('id,file_id,media_url,draft').eq('course_id', access.courseId).eq('user_id', access.session.userId)
-    .eq('saved', false).is('replacement_id', null).not('file_id', 'is', null).order('created_at')
-  return error ? NextResponse.json({error: '读取待保存视频失败'}, {status: 503}) : NextResponse.json({uploads: data})
+  return NextResponse.json({uploads:data}, {headers:{'Cache-Control':'no-store'}})
 }
