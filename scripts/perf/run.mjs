@@ -12,6 +12,7 @@ import {fileURLToPath} from 'node:url';
 import {chromium} from 'playwright-core';
 import jwt from 'jsonwebtoken';
 import {build} from './build.mjs';
+import {checkDashboardConcurrency,checkDashboardUI} from './dashboard.mjs';
 import {checkFeedConcurrency} from './feed-concurrency.mjs';
 import {checkFeedUI} from './feed-ui.mjs';
 import {category,feedId} from '../support/feeds.mjs';
@@ -25,7 +26,7 @@ const {values} = parseArgs({options:{
 }});
 const samples = Number(values.samples);
 assert(Number.isInteger(samples) && samples >= 1 && samples <= 1000);
-assert(['all','build','read','feed','activity','progress'].includes(values.only));
+assert(['all','build','read','feed','activity','progress','dashboard'].includes(values.only));
 if (values.output && existsSync(values.output)) throw Error('choose a new output path');
 const enabled = name => values.only === 'all' || values.only === name;
 const host = '127.0.0.1';
@@ -86,7 +87,8 @@ async function drive(base) {
   };
   if (enabled('read')) {
     await db.configure.feeds(10000);
-    await db.configure.activities(500);
+    if (db.dashboard) await db.configure.dashboard(1000);
+    else await db.configure.activities(500);
     for (const path of ['courses','courses/'+course+'/chapters','courses/'+course+'/users',
       'feeds?category=true','feeds?limit=1000','cases/list','activity/list',
       'users/search?keyword=S-','home/config','home/versions']) {
@@ -161,9 +163,43 @@ async function drive(base) {
       return {ms,bytes};
     });
   }
+  const checkDashboard=enabled('dashboard') && db.dashboard;
+  if (checkDashboard || values.only==='dashboard') {
+    assert(db.progressSQL,'use a P07 or later reference for dashboard comparisons');
+    await db.configure.dashboard(1000);
+    for(const [path,total,size] of [['cases/list',1000,10],['activity/list',500,20],
+      ['courses/'+course+'/users',1000,20],['home/versions',3,3]]){
+      await measure('dashboard-'+path,()=>{},async()=>{
+        const {ms,bytes,json}=await api(path);
+        const data=json.data??json;
+        assert.equal(data.length,db.dashboard ? size : total);
+        if (db.dashboard && path!=='home/versions') assert.equal(json.pagination.total,total);
+        if (path==='cases/list') {
+          assert.equal(data[0].title,'Case 1000');
+          assert.equal('content_html' in data[0],!db.dashboard);
+        }
+        if (path==='home/versions') assert.equal('payload' in data[0],!db.dashboard);
+        return {ms,bytes,rows:data.length};
+      });
+    }
+    if(checkDashboard){
+      await db.configure.dashboard(10005);
+      for(const [path,rows,total] of [['cases/list?page=1001',5,10005],['activity/list?published=1&page=13',10,250],
+        ['courses/'+course+'/users?page=501',5,10005],['courses/'+course+'/users?q=王',1,1],
+        ['courses/'+course+'/users?q=00000001',1,1]]){
+        await measure('dashboard-'+path,()=>{},async()=>{
+          const {ms,bytes,json}=await api(path);
+          assert.equal(json.data.length,rows);
+          assert.equal(json.pagination.total,total);
+          if (total===1) assert.equal(json.data[0].user_name,'王小明');
+          return {ms,bytes,rows};
+        });
+      }
+    }
+  }
   const checkFeed = enabled('feed') && db.feedPages;
   const checkUI = db.progressSQL && (enabled('progress') || enabled('read'));
-  if (enabled('activity') || checkUI || checkFeed) {
+  if (enabled('activity') || checkUI || checkFeed || checkDashboard) {
     browser = await chromium.launch({channel:'chrome',headless:true});
     report.chrome = browser.version();
     const context = await browser.newContext({serviceWorkers:'block'});
@@ -181,33 +217,45 @@ async function drive(base) {
       await db.configure.feeds(1005);
       report.feedUI = await checkFeedUI(page,base);
     }
+    if(checkDashboard){
+      await db.configure.dashboard(1005);
+      report.dashboardUI=await checkDashboardUI(page,base,course);
+      if(postgres) {
+        await db.configure.dashboard(1005);
+        report.dashboardConcurrency=await checkDashboardConcurrency(postgres,owner,course);
+      }
+    }
     if (!enabled('activity')) return;
     page.setDefaultTimeout(30000);
     for (const n of [20,100,500]) {
+      const crossPage=db.dashboard && n>20;
       const cards = page.locator('[draggable=true]').filter({has:page.locator('[title="排序序号"]')});
       const setup = async () => {
         await db.configure.activities(n);
         await page.goto(base+'/community');
-        await cards.nth(n-1).waitFor({state:'attached'});
+        await cards.nth(crossPage ? 19 : n-1).waitFor({state:'attached'});
         assert.equal(await cards.first().locator('h4').textContent(),'A-1');
       };
-      await measure('activity-drag-'+n,setup,async () => {
+      await measure((crossPage ? 'activity-rank-' : 'activity-drag-')+n,setup,async () => {
         const responses = [];
         const collect = r => {if (r.url().startsWith(base+'/api/activity/')) responses.push(r);};
         page.on('response',collect);
-        await cards.first().dispatchEvent('dragstart');
+        if(crossPage) await cards.first().locator('input').fill(String(n));
+        else await cards.first().dispatchEvent('dragstart');
         const done = page.waitForResponse(r =>
           ['/api/activity/list','/api/activity/sort'].includes(new URL(r.url()).pathname),
           {timeout:90000});
         const start = performance.now();
-        await cards.last().dispatchEvent('drop');
+        if(crossPage) await cards.first().locator('input').press('Enter');
+        else await cards.last().dispatchEvent('drop');
         const response = await done;
         await response.finished();
         const ms = round(performance.now()-start);
         page.off('response',collect);
         assert(responses.every(r => r.ok()), 'failed activity request');
-        await page.waitForFunction(() =>
-          document.querySelector('[draggable=true] h4')?.textContent==='A-2');
+        await page.waitForFunction(first=>
+          document.querySelector('[draggable=true] h4')?.textContent===first,crossPage ? 'A-'+(n-18) : 'A-2');
+        assert.equal(await cards.last().locator('h4').textContent(),'A-1');
         const saved = await db.order();
         assert.deepEqual(saved.map(a=>a.title),Array.from({length:n},(_,i)=>'A-'+((i+1)%n+1)));
         assert(saved.every((a,i)=>a.sort_number===i+1));
@@ -220,7 +268,7 @@ async function drive(base) {
         await page.route('**/api/activity/sort',route=>route.fulfill({
           status:409,json:{error:'活动列表已变化'},
         }), {times:1});
-        const reload = page.waitForResponse(base+'/api/activity/list');
+        const reload = page.waitForResponse(r=>new URL(r.url()).pathname==='/api/activity/list');
         await cards.first().dispatchEvent('dragstart');
         await cards.last().dispatchEvent('drop');
         assert.equal((await reload).status(),200);

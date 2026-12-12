@@ -5,6 +5,8 @@ import {createServer} from 'node:http';
 import {readFileSync, existsSync} from 'node:fs';
 import {once} from 'node:events';
 import {category,installFeeds,seedFeeds} from '../support/feeds.mjs';
+import {installDashboard,dashboardTables} from '../support/dashboard.mjs';
+import {dashboardRequest,seedDashboard} from './dashboard.mjs';
 import {installProgress,seedProgress} from '../support/progress.mjs';
 
 const uuid = n => '00000000-0000-4000-8000-' + String(n).padStart(12, '0');
@@ -28,6 +30,9 @@ export async function fixture(dir, db = new PGlite()) {
   if (progressSQL) await installProgress(db,dir);
   const feedPages = existsSync(dir+'/migration/sql/007_feed_pages.sql');
   await installFeeds(db,dir);
+  const dashboard=existsSync(dir+'/migration/sql/010_home_versions.sql');
+  if (dashboard) await installDashboard(db,dir);
+  let dashboardSeeded=false;
   let feeds = [];
   const feedOrder = async () => (await db.query('select id,sort_number from feeds order by id')).rows;
   let students = 100;
@@ -35,10 +40,17 @@ export async function fixture(dir, db = new PGlite()) {
   const order = async () => (await db.query('select * from activities order by sort_number, id')).rows;
   const configure = {
     async activities(n) {
-      await db.exec('truncate activities');
+      await db.exec('truncate activities cascade');
       await db.query(`insert into activities(id,user_id,sort_number,title)
         select ('00000000-0000-4000-8000-'||lpad(i::text,12,'0'))::uuid,$1,i,'A-'||i
         from generate_series(1,$2::int) i`, [owner,n]);
+    },
+    async dashboard(n) {
+      if (!dashboard && !dashboardSeeded) await dashboardTables(db);
+      dashboardSeeded=true;
+      await seedDashboard(db,owner,course,n);
+      await this.activities(500);
+      await db.exec("update activities set status='published' where sort_number%2=0");
     },
     async feeds(n) {
       await seedFeeds(db,n);
@@ -47,6 +59,7 @@ export async function fixture(dir, db = new PGlite()) {
       return feeds;
     },
     async progress(n) {
+      dashboardSeeded=false;
       students = n;
       if (progressSQL) await seedProgress(db,course,owner,n);
     },
@@ -68,6 +81,7 @@ export async function fixture(dir, db = new PGlite()) {
     let raw = '';
     for await (const chunk of req) raw += chunk;
     const body = raw ? JSON.parse(raw) : null;
+    if (dashboard && req.method === 'POST' && await dashboardRequest(db,table,body,res,send)) return;
     if (req.method === 'POST' && table === 'rpc/course_learning_report') {
       try {
         const result = await db.query('select course_learning_report($1,$2,$3,$4,$5,$6,$7,$8) as report',
@@ -109,6 +123,22 @@ export async function fixture(dir, db = new PGlite()) {
         [body.sort_number,eq('id')])).rows);
     }
     if (req.method !== 'GET' && req.method !== 'HEAD') throw Error('unexpected write '+table);
+    if (dashboardSeeded) {
+      if (table==='cases') return send((await db.query(
+        'select * from cases where target_user_id=$1 and ($2::uuid is null or id=$2) order by created_at desc limit 1000',
+        [eq('target_user_id'),eq('id')??null])).rows);
+      if (table==='courses') return send((await db.query(
+        'select * from courses where user_id=$1 and ($2::uuid is null or course_id=$2) order by course_id',
+        [eq('user_id')??owner,eq('course_id')??null])).rows);
+      if (table==='course_authorizations') return send((await db.query(
+        `select a.user_id,a.status,a.start_date,a.end_date,to_jsonb(u)-'create_time' as "user" from course_authorizations a
+         join users u on u.user_id=a.user_id where a.course_id=$1 and u.app_id=$2 limit 1000`,
+        [eq('course_id'),eq('user.app_id')])).rows);
+      if (table==='home_configs') return send((await db.query('select * from home_configs where user_id=$1',[owner])).rows);
+      if (table==='home_config_versions') return send((await db.query(
+        'select * from home_config_versions where user_id=$1 and ($2::uuid is null or id=$2) order by created_at desc',
+        [owner,eq('id')??null])).rows);
+    }
     switch (table) {
       case 'activities': return send((await order()).slice(0,cap));
       case 'feeds_category': return send([{id:category,feed_name:'Fixture',sort_number:1}]);
@@ -160,6 +190,6 @@ export async function fixture(dir, db = new PGlite()) {
   });
   server.listen(0,'127.0.0.1');
   await once(server,'listening');
-  return {url:'http://127.0.0.1:'+server.address().port, configure, counters, order, progressSQL, feedOrder, feedPages,
+  return {url:'http://127.0.0.1:'+server.address().port, configure, counters, order, progressSQL, dashboard, feedOrder, feedPages,
     async close() {server.close(); server.closeAllConnections(); await db.close();}};
 }
