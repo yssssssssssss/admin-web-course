@@ -204,7 +204,8 @@ src/
 - `POST /api/courses/[courseId]/users/[userId]/authorizations` - 更新用户授权
 
 ### 下载相关 API
-- `GET /api/download` - 下载相关
+- `GET /api/download?fileId=...` 校验登录、课程及小程序归属后跳转至有效期 300 秒的 VOD MP4 地址。旧 `url` 必须精确命中已登记章节，并匹配腾讯云返回的资源。自定义文件名不再透传，下载行为由 CDN 的响应头控制。
+  - 只在专用下载域名已启用[腾讯云点播 Key 防盗链](https://cloud.tencent.com/document/product/266/14047)后配置 `TENCENT_VOD_DOWNLOAD_HOST` 和 `TENCENT_VOD_DOWNLOAD_KEY`。域名须匹配媒体接口返回的 HTTPS 地址，媒体应独占目录。不要直接切换现有播放域名的策略。未配置返回 503，不回退到原代理。
 
 ### 动态内容相关 API
 - `GET /api/feeds` - 获取动态内容列表
