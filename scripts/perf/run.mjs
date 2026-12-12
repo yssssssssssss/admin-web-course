@@ -12,6 +12,7 @@ import {fileURLToPath} from 'node:url';
 import {chromium} from 'playwright-core';
 import jwt from 'jsonwebtoken';
 import {build} from './build.mjs';
+import {checkProgressUI} from './progress-ui.mjs';
 import {localPostgres} from './postgres.mjs';
 import {fixture, owner, course} from './fixture.mjs';
 
@@ -119,7 +120,8 @@ async function drive(base) {
       return {ms,bytes};
     });
   }
-  if (enabled('activity')) {
+  const checkUI = db.progressSQL && (enabled('progress') || enabled('read'));
+  if (enabled('activity') || checkUI) {
     browser = await chromium.launch({channel:'chrome',headless:true});
     report.chrome = browser.version();
     const context = await browser.newContext({serviceWorkers:'block'});
@@ -128,6 +130,11 @@ async function drive(base) {
       ? route.continue() : route.abort());
     const page = await context.newPage();
     page.on('pageerror', err => console.error(err.message));
+    if (checkUI) {
+      await db.configure.progress(100);
+      report.progressUI = await checkProgressUI(page,base,course);
+    }
+    if (!enabled('activity')) return;
     for (const n of [20,100,500]) {
       const cards = page.locator('[draggable=true]').filter({has:page.locator('[title="排序序号"]')});
       const setup = async () => {
