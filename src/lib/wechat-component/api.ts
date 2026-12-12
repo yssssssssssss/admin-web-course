@@ -178,44 +178,76 @@ export async function exchangeAuthorizationCode(authCode: string) {
   };
 }
 
+interface RemoteAuthorizer {
+  authorizer_appid: string;
+  refresh_token?: string;
+  auth_time?: number;
+}
+
 export async function syncAuthorizerList() {
   const config = assertWechatComponentConfig();
   const componentAccessToken = await getComponentAccessToken();
-  const data = await postWechatApi<{
-    total_count?: number;
-    list?: Array<{
-      authorizer_appid?: string;
-      refresh_token?: string;
-      auth_time?: number;
-    }>;
-  }>(
-    `https://api.weixin.qq.com/cgi-bin/component/api_get_authorizer_list?component_access_token=${componentAccessToken}`,
-    {
-      component_appid: config.appId,
-      offset: 0,
-      count: 500,
-    },
-    '同步已授权小程序列表',
-  );
+  const before = await readWechatComponentState();
+  const initial = new Map(before.authorizers.map(item => [item.authorizerAppId, item]));
+  const incoming = new Map<string, RemoteAuthorizer>();
+  let total: number | undefined;
+  let offset = 0;
 
-  const list = Array.isArray(data.list) ? data.list : [];
-  for (const item of list) {
-    const authorizerAppId = String(item.authorizer_appid || '');
-    if (!authorizerAppId) continue;
-    await saveAuthorizer({
-      authorizerAppId,
-      authorizerRefreshToken: item.refresh_token,
-      authorizedAt: item.auth_time
-        ? new Date(Number(item.auth_time) * 1000).toISOString()
-        : new Date().toISOString(),
-      status: 'authorized',
+  // Fetch outside the write lock. Never commit a partial or unstable snapshot.
+  do {
+    const data = await postWechatApi<{ total_count: number; list?: RemoteAuthorizer[] }>(
+      `https://api.weixin.qq.com/cgi-bin/component/api_get_authorizer_list?component_access_token=${componentAccessToken}`,
+      { component_appid: config.appId, offset, count: 500 },
+      '同步已授权小程序列表',
+    );
+    if (!Number.isSafeInteger(data.total_count) || data.total_count < 0 ||
+        (total !== undefined && data.total_count !== total)) {
+      throw new Error('微信授权总数无效或已变化，请重新同步');
+    }
+    total = data.total_count;
+    const page = data.list ?? [];
+    if (!Array.isArray(page) || (!page.length && offset < total) || offset + page.length > total) {
+      throw new Error('微信授权列表不完整，请重新同步');
+    }
+    for (const item of page) {
+      const id = item.authorizer_appid?.trim();
+      if (!id || incoming.has(id)) throw new Error('微信授权记录缺失或重复，请重新同步');
+      incoming.set(id, item);
+    }
+    offset += page.length;
+  } while (offset < total);
+
+  let syncedCount = 0;
+  if (incoming.size) {
+    await updateWechatComponentState(state => {
+      const current = new Map(state.authorizers.map(item => [item.authorizerAppId, item]));
+      const merged = [];
+      const now = new Date().toISOString();
+      for (const [id, remote] of incoming) {
+        const previous = initial.get(id);
+        const latest = current.get(id);
+        // A callback or token refresh during pagination wins over the remote snapshot.
+        if (previous?.status !== latest?.status ||
+            previous?.authorizerRefreshToken !== latest?.authorizerRefreshToken ||
+            previous?.authorizedAt !== latest?.authorizedAt) continue;
+
+        const authorizedAt = remote.auth_time
+          ? new Date(Number(remote.auth_time) * 1000).toISOString()
+          : latest?.authorizedAt ?? now;
+        merged.push({
+          ...latest,
+          authorizerAppId: id,
+          authorizerRefreshToken: remote.refresh_token || latest?.authorizerRefreshToken,
+          authorizedAt, updatedAt: now, status: 'authorized' as const,
+        });
+        current.delete(id);
+      }
+      syncedCount = merged.length;
+      // Match the previous single-record prepend order. Retain local-only history.
+      return { ...state, authorizers: [...merged.reverse(), ...current.values()] };
     });
   }
-
-  return {
-    totalCount: Number(data.total_count || list.length),
-    syncedCount: list.length,
-  };
+  return { totalCount: total, syncedCount };
 }
 
 export async function getAuthorizerAccessToken(authorizerAppId: string) {

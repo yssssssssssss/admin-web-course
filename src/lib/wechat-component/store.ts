@@ -1,4 +1,5 @@
 import fs from 'fs/promises';
+import { randomUUID } from 'node:crypto';
 import os from 'os';
 import path from 'path';
 
@@ -82,18 +83,32 @@ export async function readWechatComponentState(): Promise<WechatComponentState> 
   }
 }
 
-export async function writeWechatComponentState(state: WechatComponentState) {
+async function writeWechatComponentState(state: WechatComponentState) {
   await fs.mkdir(path.dirname(stateFile), { recursive: true });
-  await fs.writeFile(stateFile, JSON.stringify(state, null, 2), 'utf8');
+  const tmp = stateFile + '.' + randomUUID() + '.tmp';
+  try {
+    await fs.writeFile(tmp, JSON.stringify(state), {flag: 'wx', mode: 0o600});
+    await fs.rename(tmp, stateFile);
+  } catch (error) {
+    await fs.unlink(tmp).catch(() => undefined);
+    throw error;
+  }
 }
+
+// Route bundles can load separate module instances. Serialize read-modify-write
+// across them in one Node process. Multiple processes require shared storage.
+const shared = globalThis as typeof globalThis & { wechatStateWrite?: Promise<void> };
 
 export async function updateWechatComponentState(
   updater: (state: WechatComponentState) => WechatComponentState,
 ) {
-  const current = await readWechatComponentState();
-  const next = updater(current);
-  await writeWechatComponentState(next);
-  return next;
+  const operation = (shared.wechatStateWrite ?? Promise.resolve()).then(async () => {
+    const next = updater(await readWechatComponentState());
+    await writeWechatComponentState(next);
+    return next;
+  });
+  shared.wechatStateWrite = operation.then(() => undefined, () => undefined);
+  return operation;
 }
 
 export async function saveVerifyTicket(ticket: string, infoType?: string) {
@@ -172,14 +187,8 @@ export async function markAuthorizerUnauthorized(authorizerAppId: string) {
   const appId = String(authorizerAppId || '').trim();
   if (!appId) return readWechatComponentState();
 
-  return updateWechatComponentState((state) => ({
-    ...state,
-    authorizers: state.authorizers.map((item) => (
-      item.authorizerAppId === appId
-        ? { ...item, status: 'unauthorized', updatedAt: new Date().toISOString() }
-        : item
-    )),
-  }));
+  // Keep a revocation even if the first bulk sync is still fetching this app.
+  return saveAuthorizer({ authorizerAppId: appId, status: 'unauthorized' });
 }
 
 export async function saveAuthorizerUpload(
