@@ -70,6 +70,11 @@ function installScanFixture(){
     state.hidden=hidden;
     document.dispatchEvent(new Event('visibilitychange'));
   };
+  state.answer=(body,status=200)=>{
+    const entry=state.pending.shift();
+    if(!entry) throw Error('No outstanding poll');
+    entry.resolve(Response.json(body,{status}));
+  };
   window.fetch=async (input,options)=>{
     const url=new URL(input.url??input,location.href);
     if(url.origin!==location.origin) throw Error('unexpected origin');
@@ -112,7 +117,32 @@ async function checkPage(browser,base,baseline){
     const slowPolls=await count();
     console.error('Requests with first poll held through 8.5s',slowPolls);
     assert.equal(slowPolls,baseline?4:1);
+    await page.reload();
+    await selector.selectOption('app2');
+    await page.getByAltText('小程序码').waitFor();
+    const hide=value=>page.evaluate(v=>window.scanFixture.hide(v),value);
+    const answer=(body,status)=>page.evaluate(([b,s])=>window.scanFixture.answer(b,s),[body,status]);
+    await hide(true);
+    await run(12500);
+    const hiddenPolls=await count();
+    console.error('Requests during 12.5s hidden',hiddenPolls);
+    assert.equal(hiddenPolls,baseline?6:0);
+    await hide(false);
+    await run(20);
+    const resumePolls=await count()-hiddenPolls;
+    assert.equal(resumePolls,baseline?0:1);
+    if(!baseline){
+      await answer({status:'scanned'});
+      await page.getByText('已扫码，请在手机上确认').waitFor();
+      await hide(true);
+      // A throttled tab may skip timer ticks entirely.
+      await page.clock.fastForward(20000);
+      await hide(false);
+      await run(100);
+      await page.getByText('二维码已过期').waitFor();
+      assert.equal(await count(),1,'never poll a scene that expired while hidden');
+    }
     assert.deepEqual(errors,[]);
-    return {slowPolls};
+    return {slowPolls,hiddenPolls,resumePolls};
   }finally{await page.close();}
 }

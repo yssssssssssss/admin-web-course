@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 interface QRCodeData {
     qrCodeImage: string;
     scene: string;
-    expiresIn: number;
+    expiresAt: number;
     appName: string;
     appId: string;
 }
@@ -52,11 +52,11 @@ export function WeChatLoginForm({ appId }: Props) {
             setQrCodeData({
                 qrCodeImage: data.qrCodeImage,
                 scene: data.scene,
-                expiresIn: data.expiresIn || 300,
+                expiresAt: Date.now() + (data.expiresIn ?? 300) * 1000,
                 appName: data.appName,
                 appId: data.appId
             });
-            setCountdown(data.expiresIn || 300);
+            setCountdown(data.expiresIn ?? 300);
         } catch (err) {
             setError(err instanceof Error ? err.message : '获取二维码失败');
         } finally {
@@ -69,52 +69,85 @@ export function WeChatLoginForm({ appId }: Props) {
         fetchQRCode();
     }, [fetchQRCode]);
 
-    // Start the next delay only after the current response has settled.
     useEffect(() => {
-        if (!qrCodeData || status.status === 'success' || status.status === 'expired') return;
-        const query = new URLSearchParams({ scene: qrCodeData.scene, appId });
+        if (!qrCodeData) return;
+        const { scene, expiresAt } = qrCodeData;
+        const query = new URLSearchParams({ scene, appId });
         const controller = new AbortController();
         const { signal } = controller;
         let timer: number;
-        const schedule = () => { timer = window.setTimeout(poll, 2000); };
+        let tick: number;
+        let pending = false;
+
+        function pause() {
+            clearTimeout(timer);
+            clearInterval(tick);
+        }
+
+        function stop() {
+            pause();
+            document.removeEventListener('visibilitychange', onVisibility);
+            controller.abort();
+        }
+
+        function expire() {
+            stop();
+            setStatus({ status: 'expired' });
+        }
+
+        function updateRemaining() {
+            const seconds = Math.ceil((expiresAt - Date.now()) / 1000);
+            if (seconds <= 0) {
+                expire();
+                return false;
+            }
+            setCountdown(seconds);
+            return true;
+        }
+
+        function schedule() {
+            if (!signal.aborted && !document.hidden) timer = window.setTimeout(poll, 2000);
+        }
+
         async function poll() {
+            if (pending || document.hidden || signal.aborted || !updateRemaining()) return;
+            pending = true;
             try {
                 const response = await fetch(`/api/auth/wechat/status?${query}`, { signal, cache: 'no-store' });
                 const data = await response.json();
-                if (signal.aborted) return;
+                if (signal.aborted || !updateRemaining()) return;
+                if (response.status === 410 || data.status === 'expired') return expire();
                 if (response.ok && data.status === 'success' && data.user) {
+                    stop();
                     setStatus({ status: 'success', user: data.user });
                     router.push('/home');
                     router.refresh();
                     return;
                 }
                 if (response.ok) setStatus(data);
-                if (data.status === 'expired') return;
             } catch {
-                if (signal.aborted) return;
+                // A temporary network failure leaves the current scene available.
+            } finally {
+                pending = false;
+                schedule();
             }
+        }
+
+        function onVisibility() {
+            pause();
+            if (!document.hidden && updateRemaining()) {
+                tick = window.setInterval(updateRemaining, 1000);
+                void poll();
+            }
+        }
+
+        document.addEventListener('visibilitychange', onVisibility);
+        if (!document.hidden) {
+            tick = window.setInterval(updateRemaining, 1000);
             schedule();
         }
-        schedule();
-        return () => {
-            clearTimeout(timer);
-            controller.abort();
-        };
-    }, [qrCodeData, status.status, appId, router]);
-
-    // 倒计时
-    useEffect(() => {
-        if (countdown <= 0) {
-            setStatus({ status: 'expired', message: '二维码已过期' });
-            return;
-        }
-
-        const timer = setInterval(() => {
-            setCountdown(prev => prev - 1);
-        }, 1000);
-
-        return () => clearInterval(timer);
-    }, [countdown]);
+        return stop;
+    }, [qrCodeData, appId, router]);
 
     if (loading) {
         return (
