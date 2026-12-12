@@ -443,7 +443,7 @@ export default function CourseCatalogPage() {
 
   const router = useRouter();
   const [activeTab, setActiveTab] = useState<string>('');
-  const { userId } = useDashboardSession();
+  const { userId, revision } = useDashboardSession();
   const [chapters, setChapters] = useState<Chapter[]>([]);
   const [chapterCategories, setChapterCategories] = useState<ChapterCategory[]>([]);
   const [courses, setCourses] = useState<Course[]>([]);
@@ -487,81 +487,117 @@ export default function CourseCatalogPage() {
   const abortControllersRef = useRef<Record<string, AbortController>>({});
   const activeTabRef = useRef('');
 
-  // 缓存已加载的课程章节数据
-  const [chapterCache, setChapterCache] = useState<Record<string, { chapters: Chapter[]; categories: ChapterCategory[] }>>({});
+  // Only the selected course owns visible rows. A delayed response from a
+  // previous selection (including A -> B -> A) must never repopulate them.
+  const [listRevision, setListRevision] = useState(-1);
+  const [readError, setReadError] = useState('');
+  const listRequest = useRef<AbortController | null>(null);
+  const chapterRequest = useRef<AbortController | null>(null);
 
-  useEffect(() => {
-    activeTabRef.current = activeTab;
-  }, [activeTab]);
-
-  const applyCourseList = useCallback((loadedCourses: Course[], preferredCourseId?: string) => {
-    setCourses(loadedCourses);
-
-    if (loadedCourses.length === 0) {
-      setActiveTab('');
-      setCurrentCourse(null);
-      return;
+  const loadChaptersByCourseId = useCallback(async (courseId: string) => {
+    if (courseId !== activeTabRef.current) return;
+    chapterRequest.current?.abort();
+    const controller = new AbortController();
+    chapterRequest.current = controller;
+    setChaptersLoading(true);
+    setReadError('');
+    try {
+      const response = await fetch(`/api/courses/${courseId}/chapters`, {
+        signal: controller.signal, cache: 'no-store',
+      });
+      if (controller.signal.aborted) return;
+      if (response.status === 401) return location.replace('/login');
+      const data = await response.json();
+      if (controller.signal.aborted || activeTabRef.current !== courseId) return;
+      if (!response.ok || !Array.isArray(data.chapters) || !Array.isArray(data.categories)) {
+        throw new Error(data.error || '章节加载失败');
+      }
+      setChapters(data.chapters);
+      setChapterCategories(data.categories);
+      setExpandedCategories({ uncategorized: true, ...Object.fromEntries(
+        data.categories.map((item: ChapterCategory) => [item.id, true]),
+      ) });
+    } catch (reason) {
+      if (controller.signal.aborted) return;
+      setChapters([]);
+      setChapterCategories([]);
+      setReadError(reason instanceof Error ? reason.message : '章节加载失败');
+    } finally {
+      if (chapterRequest.current === controller) {
+        chapterRequest.current = null;
+        setChaptersLoading(false);
+      }
     }
-
-    const currentActiveTab = activeTabRef.current;
-    const nextCourseId =
-      (preferredCourseId && loadedCourses.some((course) => course.course_id === preferredCourseId) && preferredCourseId)
-      || (currentActiveTab && loadedCourses.some((course) => course.course_id === currentActiveTab) && currentActiveTab)
-      || loadedCourses[0].course_id;
-
-    setActiveTab(nextCourseId);
-    setCurrentCourse(loadedCourses.find((course) => course.course_id === nextCourseId) || loadedCourses[0]);
   }, []);
 
-  // 获取课程列表
-  useEffect(() => {
-    const fetchCourses = async () => {
-      if (!userId) {
-        return
-      }
-      try {
-        setCoursesLoading(true);
-        const response = await fetch('/api/courses', { cache: 'no-store' });
-        if (response.ok) {
-          const data = await response.json();
-          const mine = data.filter((c: Course) => c.owner_id === userId)
-          applyCourseList(mine);
-        }
-      } catch (error) {
-        console.error('获取课程列表失败:', error);
-      } finally {
+  const selectCourse = useCallback((course?: Course) => {
+    const next = course?.course_id ?? '';
+    if (next !== activeTabRef.current) {
+      setSelectedChapter(null);
+      setIsEditModalOpen(false);
+      setShowPreviewModal(false);
+      setShowEditCategoryModal(false);
+      setEditingChapterId(null);
+      setIsVideoModalOpen(false);
+      setIsModalOpen(false);
+    }
+    activeTabRef.current = next;
+    setActiveTab(next);
+    setCurrentCourse(course ?? null);
+    setChapters([]);
+    setChapterCategories([]);
+    setExpandedCategories({});
+    if (next) void loadChaptersByCourseId(next);
+  }, [loadChaptersByCourseId]);
+
+  const loadCourses = useCallback(async (preferred?: string) => {
+    listRequest.current?.abort();
+    chapterRequest.current?.abort();
+    const controller = new AbortController();
+    listRequest.current = controller;
+    setCoursesLoading(true);
+    setReadError('');
+    try {
+      const response = await fetch('/api/courses', { cache: 'no-store', signal: controller.signal });
+      if (controller.signal.aborted) return;
+      if (response.status === 401) return location.replace('/login');
+      const data = await response.json();
+      if (controller.signal.aborted) return;
+      if (!response.ok || !Array.isArray(data)) throw new Error('课程列表加载失败');
+      const mine: Course[] = data.filter((c: Course) => c.owner_id === userId);
+      setCourses(mine);
+      selectCourse(mine.find(c => c.course_id === preferred)
+        ?? mine.find(c => c.course_id === activeTabRef.current) ?? mine[0]);
+    } catch {
+      if (controller.signal.aborted) return;
+      setCourses([]);
+      selectCourse();
+      setReadError('课程列表加载失败，请刷新重试');
+    } finally {
+      if (listRequest.current === controller) {
+        listRequest.current = null;
         setCoursesLoading(false);
-      }
-    };
-
-    fetchCourses();
-  }, [applyCourseList, userId]);
-
-  // 处理标签切换
-  const handleTabChange = (courseId: string) => {
-    setActiveTab(courseId);
-    // 查找当前选中的课程
-    const selectedCourse = courses.find(course => course.course_id === courseId);
-    if (selectedCourse) {
-      setCurrentCourse(selectedCourse);
-      // 从缓存中获取数据，避免重复请求
-      const cachedData = chapterCache[courseId];
-      if (cachedData) {
-        setChapters(cachedData.chapters);
-        setChapterCategories(cachedData.categories);
-        // 初始化所有章节分类为展开状态
-        const initialExpanded: Record<string, boolean> = { uncategorized: true };
-        cachedData.categories.forEach((category: ChapterCategory) => {
-          initialExpanded[category.id] = true;
-        });
-        setExpandedCategories(initialExpanded);
-      } else {
-        // 缓存中没有数据，加载新数据
-        setChapters([]);
-        setChapterCategories([]);
+        setListRevision(revision);
       }
     }
+  }, [userId, revision, selectCourse]);
+
+  useEffect(() => {
+    void loadCourses();
+    return () => {
+      listRequest.current?.abort();
+      listRequest.current = null;
+      chapterRequest.current?.abort();
+      chapterRequest.current = null;
+    };
+  }, [loadCourses]);
+
+  const handleTabChange = (courseId: string) => {
+    if (activeTabRef.current === courseId || isReordering || isCourseReordering || isSavingChapter ||
+        isDeletingChapter || isAddingChapter || isUpdatingCategory) return;
+    selectCourse(courses.find(item => item.course_id === courseId));
   };
+  const handleCourseUpdated = loadChaptersByCourseId;
 
   const resetCourseDragState = () => {
     setDraggedCourseId(null);
@@ -708,8 +744,6 @@ export default function CourseCatalogPage() {
       if (currentCourse && currentCourse.course_id === courseId) {
         setCurrentCourse({ ...currentCourse, onshow: nextValue } as any)
       }
-      // 清除该课程的缓存，确保下次加载最新数据
-      handleCourseUpdated(courseId);
       setToast({ message: '课程上架状态更新成功', type: 'success' })
     } catch (e) {
       if (e instanceof DOMException && e.name === 'AbortError') {
@@ -739,8 +773,6 @@ export default function CourseCatalogPage() {
       if (currentCourse && currentCourse.course_id === courseId) {
         setCurrentCourse({ ...currentCourse, is_free: nextValue } as any)
       }
-      // 清除该课程的缓存，确保下次加载最新数据
-      handleCourseUpdated(courseId);
       setToast({ message: nextValue ? '课程已设为免费' : '课程已取消免费', type: 'success' })
     } catch (e) {
       if (e instanceof DOMException && e.name === 'AbortError') {
@@ -781,7 +813,7 @@ export default function CourseCatalogPage() {
     uncategorizedChapters.sort((a, b) => (a.chapter_number || 0) - (b.chapter_number || 0));
 
     // 按章节分类的chapters_sort排序，生成最终的分组数据
-    const result = chapterCategories
+    const result = [...chapterCategories]
       .sort((a, b) => a.chapters_sort - b.chapters_sort)
       .map(category => ({
         category,
@@ -808,55 +840,6 @@ export default function CourseCatalogPage() {
 
     return result;
   }, [chapters, chapterCategories, activeTab]);
-
-  // 根据课程ID加载章节数据
-  const loadChaptersByCourseId = useCallback(async (courseId: string) => {
-    const controller = getAbortController('loadChapters');
-    try {
-      setChaptersLoading(true);
-      const response = await fetchWithTimeout(`/api/courses/${courseId}/chapters`, {
-        signal: controller.signal,
-        cache: 'no-store',
-      });
-      const data = await response.json();
-      if (controller.signal.aborted || courseId !== activeTabRef.current) return;
-      const rawChapters = data.chapters || [];
-      const categories: ChapterCategory[] = data.categories || [];
-      setChapterCache(prev => ({ ...prev, [courseId]: { chapters: rawChapters, categories } }));
-      setChapters(rawChapters);
-      setChapterCategories(categories);
-      setExpandedCategories({ uncategorized: true, ...Object.fromEntries(categories.map(item => [item.id, true])) });
-    } catch (error) {
-      if (!controller.signal.aborted) console.error('加载章节数据失败:', error);
-    } finally {
-      if (abortControllersRef.current.loadChapters === controller) {
-        delete abortControllersRef.current.loadChapters;
-        setChaptersLoading(false);
-      }
-    }
-  }, []);
-
-  // 当课程信息修改时，更新缓存并刷新
-  const handleCourseUpdated = useCallback((courseId: string) => {
-    // 清除该课程的缓存
-    setChapterCache(prev => {
-      const { [courseId]: _, ...rest } = prev;
-      return rest;
-    });
-    // 如果当前激活的是该课程，重新加载数据
-    if (activeTab === courseId) {
-      loadChaptersByCourseId(courseId);
-    }
-  }, [activeTab, loadChaptersByCourseId]);
-
-  // 当课程加载完成且有选中课程时，加载章节数据
-  useEffect(() => {
-    if (activeTab && courses.length > 0) {
-      loadChaptersByCourseId(activeTab);
-    }
-  }, [activeTab, courses]);
-
-
 
   // 处理修改操作
   const handleEdit = useCallback((chapterId: string) => {
@@ -1140,12 +1123,6 @@ export default function CourseCatalogPage() {
 
       // 更新状态（乐观更新）
       setChapters(updatedChapters);
-      if (activeTab) {
-        setChapterCache(prev => ({
-          ...prev,
-          [activeTab]: { chapters: updatedChapters, categories: chapterCategories }
-        }));
-      }
 
       // 调用API更新章节分类和章节编号
       try {
@@ -1158,12 +1135,6 @@ export default function CourseCatalogPage() {
         console.error('更新章节分类和编号失败:', error);
         // API调用失败，回滚到原始状态
         setChapters(originalChapters);
-        if (activeTab) {
-          setChapterCache(prev => ({
-            ...prev,
-            [activeTab]: { chapters: originalChapters, categories: chapterCategories }
-          }));
-        }
         setToast({
           message: `更新章节分类失败: ${error instanceof Error ? error.message : '未知错误'}`,
           type: 'error'
@@ -1207,12 +1178,6 @@ export default function CourseCatalogPage() {
 
     // 更新状态（乐观更新）
     setChapterCategories(sortedCategories);
-    if (activeTab) {
-      setChapterCache(prev => ({
-        ...prev,
-        [activeTab]: { chapters, categories: sortedCategories }
-      }));
-    }
 
     // 调用API更新章节分类排序
     try {
@@ -1237,12 +1202,6 @@ export default function CourseCatalogPage() {
       console.error('更新章节分类排序失败:', error);
       // API调用失败，回滚到原始状态
       setChapterCategories(originalCategories);
-      if (activeTab) {
-        setChapterCache(prev => ({
-          ...prev,
-          [activeTab]: { chapters, categories: originalCategories }
-        }));
-      }
       setToast({
         message: `更新章节分类排序失败: ${error instanceof Error ? error.message : '未知错误'}`,
         type: 'error'
@@ -1315,12 +1274,6 @@ export default function CourseCatalogPage() {
 
     // 更新状态（乐观更新）
     setChapters(updatedChapters);
-    if (activeTab) {
-      setChapterCache(prev => ({
-        ...prev,
-        [activeTab]: { chapters: updatedChapters, categories: chapterCategories }
-      }));
-    }
 
     // 调用API更新章节
     try {
@@ -1334,12 +1287,6 @@ export default function CourseCatalogPage() {
       console.error('更新章节排序失败:', error);
       // API调用失败，回滚到原始状态
       setChapters(originalChapters);
-      if (activeTab) {
-        setChapterCache(prev => ({
-          ...prev,
-          [activeTab]: { chapters: originalChapters, categories: chapterCategories }
-        }));
-      }
       setToast({
         message: `更新章节排序失败: ${error instanceof Error ? error.message : '未知错误'}`,
         type: 'error'
@@ -1388,40 +1335,9 @@ export default function CourseCatalogPage() {
     setIsModalOpen(false);
   };
 
-  // 处理课程创建成功
   const handleCourseCreated = (newCourseId: string) => {
-    console.log('专题创建成功，ID:', newCourseId);
     setIsModalOpen(false);
-    // 重新加载课程列表
-    const fetchCourses = async () => {
-      try {
-        setCoursesLoading(true);
-        const controller = getAbortController('fetchCourses');
-        const response = await fetchWithTimeout('/api/courses', {
-          signal: controller.signal,
-          cache: 'no-store'
-        });
-        if (response.ok) {
-          const data = await response.json();
-          const mine = data.filter((c: Course) => c.owner_id === userId)
-          applyCourseList(mine, newCourseId);
-          setChapters([]);
-          setChapterCategories([]);
-          setExpandedCategories({});
-        }
-      } catch (error) {
-        if (error instanceof DOMException && error.name === 'AbortError') {
-          console.log('获取课程列表请求已取消');
-        } else {
-          console.error('获取课程列表失败:', error);
-          setToast({ message: '获取课程列表失败，请稍后重试', type: 'error' });
-        }
-      } finally {
-        setCoursesLoading(false);
-      }
-    };
-
-    fetchCourses();
+    void loadCourses(newCourseId);
   };
 
   // 处理添加视频
@@ -1443,16 +1359,9 @@ export default function CourseCatalogPage() {
   const handleVideoUploadSuccess = ({ chapter }: VideoUploadSuccessData) => {
     const addChapter = (list: Chapter[]) => [...list.filter(item => item.id !== chapter.id), chapter];
     const courseId = chapter.course_id || activeTab;
-    setChapterCache(prev => ({
-      ...prev,
-      [courseId]: {
-        chapters: addChapter(prev[courseId]?.chapters || chapters),
-        categories: prev[courseId]?.categories || chapterCategories,
-      },
-    }));
     if (courseId === activeTabRef.current) {
       setChapters(addChapter);
-      if (abortControllersRef.current.loadChapters) void loadChaptersByCourseId(courseId);
+      if (chapterRequest.current) void loadChaptersByCourseId(courseId);
       setExpandedCategories(prev => ({ ...prev, [chapter.category_id || 'uncategorized']: true }));
     }
     setToast({ message: `《${chapter.title}》已上传并保存到课程`, type: 'success' });
@@ -1579,11 +1488,7 @@ export default function CourseCatalogPage() {
   const updateChapterLocally = useCallback((chapterId: string, updates: Partial<Chapter>) => {
     const update = (list: Chapter[]) => list.map(item => item.id === chapterId ? { ...item, ...updates } : item);
     setChapters(update);
-    setChapterCache(prev => {
-      const cached = prev[activeTab];
-      return cached ? { ...prev, [activeTab]: { ...cached, chapters: update(cached.chapters) } } : prev;
-    });
-  }, [activeTab]);
+  }, []);
 
   const pendingTasks = JSON.stringify(chapters
     .filter(item => item.transcoding_status === 'PROCESSING' && (!item.course_id || item.course_id === activeTab))
@@ -1715,6 +1620,8 @@ export default function CourseCatalogPage() {
               <div className="space-y-1">
                 <h3 className="text-lg font-semibold text-white">我的课程</h3>
                 <p className="text-[11px] text-white/40">拖拽课程可手动调整顺序</p>
+                <button type="button" className="text-xs text-blue-300" disabled={coursesLoading || isReordering || isCourseReordering}
+                  onClick={() => void loadCourses()}>刷新课程</button>
               </div>
               <button
                 className="px-2 py-1 text-xs text-white bg-blue-600/10 hover:bg-blue-600 rounded-md"
@@ -1723,7 +1630,7 @@ export default function CourseCatalogPage() {
                 + 专栏
               </button>
             </div>
-            {coursesLoading ? (
+            {coursesLoading || listRevision !== revision ? (
               <div className="text-sm text-white/60">加载课程中...</div>
             ) : courses.length > 0 ? (
               <ul className="space-y-2">
@@ -1763,7 +1670,7 @@ export default function CourseCatalogPage() {
           </div>
 
           {/* 右侧内容区域 */}
-          <div className="col-span-9 space-y-4">
+          <div className="col-span-9 space-y-4" hidden={coursesLoading || listRevision !== revision}>
             {/* 课程信息项 - 变窄右置 */}
             <section className="glass-panel shadow-border p-6 col-span-6 ml-auto">
               <div className="flex items-center space-x-6">
@@ -1888,7 +1795,9 @@ export default function CourseCatalogPage() {
 
               {/* 章节分类和章节列表 */}
               <div className="bg-transparent">
-                {chaptersByCategory.length > 0 ? (
+                {readError ? <p role="alert">{readError}</p> : chaptersLoading ? (
+                  <p role="status">加载章节中...</p>
+                ) : chaptersByCategory.length > 0 ? (
                   <div className="divide-y divide-white/5">
                     {chaptersByCategory.map((group) => (
                       <div key={group.category.id} className="relative">

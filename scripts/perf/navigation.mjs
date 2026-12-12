@@ -103,11 +103,67 @@ export async function measure({browser,base,token,db,samples,baseline,other,othe
       if(!i) console.error('First navigation',catalog,home);
       rounds.push({catalog,home});
     }
+    const checks=baseline?undefined:await checkSwitches(page,base,profile,setAccount,{token,other,otherApp});
     assert.deepEqual(errors,[]);
-    return {waitMs,first:rounds.shift(),rounds};
+    return {waitMs,first:rounds.shift(),rounds,checks};
   }catch(error){
     console.error(await page.evaluate(()=>({text:document.body.innerText.slice(0,440),
       urls:performance.getEntriesByType('resource').filter(r=>r.name.includes('/api/')).slice(-9).map(r=>new URL(r.name).pathname)})),errors);
     throw error;
   }finally{await context.close();}
+}
+
+async function checkSwitches(page,base,profile,setAccount,{token,other,otherApp}){
+  const select=name=>page.locator('main li').getByText(name,{exact:true}).click();
+  const text=value=>page.getByText(value,{exact:true});
+  const focus=()=>page.evaluate(()=>{
+    document.dispatchEvent(new Event('visibilitychange'));
+    window.dispatchEvent(new Event('focus'));
+  });
+  const calls=[];
+  page.on('request',r=>{if(r.url().includes('/api/')) calls.push(new URL(r.url()).pathname);});
+  await page.goto(base+'/course-catalog');
+  await text('Alpha v1 lesson 1').waitFor();
+  await select('Beta');
+  await text('Beta v1 lesson 1').waitFor();
+  profile.version=2;
+  const held=Promise.withResolvers(),release=Promise.withResolvers();
+  await page.route('**/api/courses/'+course+'/chapters',async route=>{
+    held.resolve();
+    await release.promise;
+    await route.continue();
+  },{times:1});
+  try{
+    await select('Alpha');
+    await held.promise;
+    assert.equal(await text('Alpha v1 lesson 1').count(),0,'never redisplay stale chapters while checking access');
+    await select('Beta');
+    await text('Beta v2 lesson 1').waitFor();
+  }finally{release.resolve();}
+  await page.unrouteAll({behavior:'wait'});
+  assert.equal(await text('Alpha v2 lesson 1').count(),0);
+  profile.version=3;
+  calls.length=0;
+  await focus();
+  await text('Beta v3 lesson 1').waitFor();
+  assert.equal(calls.filter(s=>s==='/api/auth/me').length,1);
+  assert.equal(calls.filter(s=>s.endsWith('/chapters')).length,1);
+  profile.items[1].user_id='other';
+  await focus();
+  await text('Alpha v3 lesson 1').waitFor();
+  assert.equal(await text('Beta v3 lesson 1').count(),0);
+  for(const value of [other,otherApp]){
+    await setAccount(value);
+    await Promise.all([page.waitForEvent('load'),focus()]);
+    await text('暂无课程').waitFor();
+    assert.equal(await text('Alpha v3 lesson 1').count(),0);
+  }
+  await setAccount(token);
+  await page.goto(base+'/course-catalog');
+  await text('Alpha v3 lesson 1').waitFor();
+  await page.context().clearCookies();
+  await focus();
+  await page.waitForURL(base+'/login');
+  await setAccount(token);
+  return {noStaleChapters:true,scopeCoalesced:true,changedOwner:true,changedAccount:true,changedApp:true,logout:true};
 }
