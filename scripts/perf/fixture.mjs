@@ -26,13 +26,10 @@ export async function fixture(dir, db = new PGlite()) {
   if (existsSync(migration)) await db.exec(readFileSync(migration, 'utf8'));
   const progressSQL = existsSync(dir+'/migration/sql/005_learning_progress.sql');
   if (progressSQL) await installProgress(db,dir);
-  const feedSQL = existsSync(dir+'/migration/sql/006_feed_order.sql');
   const feedPages = existsSync(dir+'/migration/sql/007_feed_pages.sql');
-  if (feedSQL) await installFeeds(db,dir);
+  await installFeeds(db,dir);
   let feeds = [];
-  const feedOrder = async () => feedSQL
-    ? (await db.query('select id,sort_number from feeds order by id')).rows
-    : feeds;
+  const feedOrder = async () => (await db.query('select id,sort_number from feeds order by id')).rows;
   let students = 100;
   const counters = {requests:0, bytes:0, errors:0};
   const order = async () => (await db.query('select * from activities order by sort_number, id')).rows;
@@ -44,7 +41,7 @@ export async function fixture(dir, db = new PGlite()) {
         from generate_series(1,$2::int) i`, [owner,n]);
     },
     async feeds(n) {
-      if (feedSQL) await seedFeeds(db,n);
+      await seedFeeds(db,n);
       feeds = rows(n, i => ({id:uuid(i+100),category_id:category,sort_number:i,
         feed_title:'F-'+i, prompt_top:'x'.repeat(128),status:true}));
       return feeds;
@@ -91,6 +88,11 @@ export async function fixture(dir, db = new PGlite()) {
         [body.p_actor,body.p_ids,JSON.stringify(body.p_expected)]);
       return send(result.rows[0].n);
     }
+    if (req.method === 'POST' && table === 'rpc/read_feed_page') {
+      const result = await db.query('select read_feed_page($1,$2,$3,$4) as value',
+        [body.p_view,body.p_category,body.p_offset,body.p_version]);
+      return send(result.rows[0].value);
+    }
     if (req.method === 'POST' && table === 'rpc/save_feed_order') {
       const result = await db.query('select save_feed_order($1,$2,$3,$4,$5,$6,$7,$8) as value',
         [body.p_actor,body.p_category,body.p_move,body.p_target,body.p_after,body.p_expected,
@@ -98,21 +100,27 @@ export async function fixture(dir, db = new PGlite()) {
       return send(result.rows[0].value);
     }
     if (req.method === 'PATCH' && table === 'feeds') {
-      const row = feeds.find(f => f.id === eq('id'));
-      row.sort_number = body.sort_number;
-      return send([{id:row.id}]);
+      return send((await db.query('update feeds set sort_number=$1 where id=$2 returning id',
+        [body.sort_number,eq('id')])).rows);
     }
     if (req.method !== 'GET' && req.method !== 'HEAD') throw Error('unexpected write '+table);
     switch (table) {
       case 'activities': return send((await order()).slice(0,cap));
       case 'feeds_category': return send([{id:category,feed_name:'Fixture',sort_number:1}]);
       case 'feeds': {
-        const sorted = feeds.slice().sort((a,b) => a.sort_number-b.sort_number);
-        const offset = Number(q.get('offset'));
         const columns = q.get('select');
-        const page = sorted.slice(offset,offset+Math.min(cap,Number(q.get('limit') || cap)));
-        return send(columns?.startsWith('id,') ? page.map(f =>
-          Object.fromEntries(columns.split(',').map(k => [k,f[k]]))) : page, feeds.length);
+        if (columns === 'id,category_id') {
+          const ids = q.get('id').slice(4,-1).split(',');
+          return send((await db.query('select id,category_id from feeds where id=any($1::uuid[])',[ids])).rows);
+        }
+        if (columns === 'id,category_id,sort_number') {
+          return send((await db.query('select id,category_id,sort_number from feeds where category_id=$1 order by sort_number,id limit 1000',[eq('category_id')])).rows);
+        }
+        if (q.has('id')) return send((await db.query('select * from feeds where id=$1 and category_id=$2',
+          [eq('id'),eq('category_id')])).rows);
+        const page = await db.query('select * from feeds order by sort_number,id limit $1 offset $2',
+          [Math.min(cap,Number(q.get('limit') || cap)),Number(q.get('offset'))]);
+        return send(page.rows,feeds.length);
       }
       case 'cases': return send(rows(cap,i => ({id:uuid(i),title:'Case '+i,
         target_user_id:owner,content_html:'x'.repeat(256),created_at:stamp})));

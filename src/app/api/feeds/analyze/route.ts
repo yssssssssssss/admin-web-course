@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { isUuid } from "@/lib/course-access";
 import { getSessionUser } from "@/lib/server-session";
 import { getSupabaseServiceClient } from "@/lib/supabase";
 import { analyzeImageToStrictJson } from "@/lib/image_analyze";
@@ -192,6 +193,10 @@ export async function POST(request: Request) {
     const body = await request.json().catch(() => ({}));
     const feedId = clean(body?.feedId || body?.id);
     const force = Boolean(body?.force);
+    const batch = body?.batchCategory !== undefined;
+    if (batch && (!isUuid(body.batchCategory) || !isUuid(feedId))) {
+      return NextResponse.json({ error: "批量分析参数无效" }, { status: 400 });
+    }
 
     if (!feedId) {
       return NextResponse.json({ error: "缺少 feedId" }, { status: 400 });
@@ -201,7 +206,7 @@ export async function POST(request: Request) {
     const { data: feed, error: feedErr } = await supabase
       .from("feeds")
       .select(
-        "id,img_url,style_summary,character_style,suitable_scenes,suitable_seasons,prompt_top,prompt_top1,prompt_top2,prompt_bottom,prompt_shoes,prompt_accessories,prompt_scene",
+        "id,category_id,img_url,style_summary,character_style,suitable_scenes,suitable_seasons,prompt_top,prompt_top1,prompt_top2,prompt_bottom,prompt_shoes,prompt_accessories,prompt_scene",
       )
       .eq("id", feedId)
       .single();
@@ -210,10 +215,22 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "该 feed 缺少 img_url" }, { status: 400 });
     }
 
+    if (batch && body.batchCategory !== feed.category_id) {
+      return NextResponse.json({ error: "图片已移动" }, { status: 409 });
+    }
     const { dataUrl } = await fetchImageAsBase64(feed.img_url);
 
     const prompt = buildAnalyzePrompt();
     const requestedModel = clean(body?.model) || "gemini-3-flash-preview";
+    // Reserve immediately before the potentially billable call. If its outcome
+    // is unknown, retries must not silently repeat it.
+    if (batch) {
+      const { data: claimed, error } = await supabase.rpc('claim_feed_analysis', {
+        p_category: body.batchCategory, p_id: feedId,
+      });
+      if (error) return NextResponse.json({ error: '无法确认分析状态' }, { status: 500 });
+      if (!claimed) return NextResponse.json({ error: '已分析、处理中或需核对上次结果' }, { status: 409 });
+    }
     const { provider, parsed, modelUsed } = await analyzeImageToStrictJson({
       imageDataUrlOrBase64: dataUrl,
       prompt,
@@ -275,6 +292,10 @@ export async function POST(request: Request) {
       .select("*, feeds_category(feed_name)")
       .single();
     if (updateErr) throw updateErr;
+    if (batch) {
+      const { error } = await supabase.from('feed_analysis_claims').delete().eq('feed_id',feedId);
+      if (error) console.error('[feeds] 批量分析标记清理失败', error.code);
+    }
 
     return NextResponse.json({ data: updated });
   } catch (error: any) {

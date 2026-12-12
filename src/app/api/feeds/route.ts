@@ -161,6 +161,47 @@ async function DELETE_CATEGORIES(request: NextRequest): Promise<NextResponse> {
 
 
 
+async function feedView(request: NextRequest, view: string, params: URLSearchParams) {
+  if (!await getSessionUser()) return NextResponse.json({ error: '未登录' }, { status: 401 });
+  const category = params.get('categoryId');
+  const offset = Number(params.get('offset') || 0);
+  if ((view !== 'summary' && !isUuid(category)) || !Number.isInteger(offset) || offset < 0 || offset > 2147483617) {
+    return NextResponse.json({ error: '分类或位置无效' }, { status: 400 });
+  }
+  const headers = { 'Cache-Control': 'private, no-store' };
+  if (view === 'detail') {
+    const id = params.get('id');
+    if (!isUuid(id)) return NextResponse.json({ error: '图片编号无效' }, { status: 400 });
+    const { data, error } = await supabase.from('feeds').select('*').eq('category_id',category)
+      .eq('id',id).abortSignal(request.signal).maybeSingle();
+    if (error) return NextResponse.json({ error: '图片详情加载失败' }, { status: 500 });
+    if (!data) return NextResponse.json({ error: '图片已移动或已删除' }, { status: 404 });
+    return NextResponse.json({ data }, { headers });
+  }
+  if (!['summary','manual','recent','targets'].includes(view)) {
+    return NextResponse.json({ error: '未知视图' }, { status: 400 });
+  }
+  const { data, error } = await supabase.rpc('read_feed_page', {
+    p_view: view, p_category: view === 'summary' ? null : category,
+    p_offset: offset, p_version: params.get('version'),
+  }).abortSignal(request.signal);
+  if (error?.code === 'P0409') return NextResponse.json({ error: '分类已更新，请重新加载' }, { status: 409 });
+  if (error?.code === 'P0404') return NextResponse.json({ error: '分类不存在' }, { status: 404 });
+  if (error) return NextResponse.json({ error: '加载分类失败' }, { status: 500 });
+  return NextResponse.json(data, { headers });
+}
+
+async function appendFeed(category: unknown, feedId: unknown, image: unknown) {
+  if (!isUuid(category) || (feedId === null ? typeof image !== 'string' || !image : !isUuid(feedId))) {
+    return NextResponse.json({ error: '图片或分类无效' }, { status: 400 });
+  }
+  const { data, error } = await supabase.rpc('append_feed', {
+    p_category: category, p_feed_id: feedId, p_img_url: image,
+  });
+  if (error) return NextResponse.json({ error: '无法添加到该分类' }, { status: error.code === 'P0409' ? 409 : 500 });
+  return NextResponse.json({ data });
+}
+
 // 处理获取feed列表请求
 async function GET_FEEDS(request: NextRequest): Promise<NextResponse> {
   try {
@@ -219,6 +260,7 @@ async function POST_FEEDS(request: NextRequest): Promise<NextResponse> {
     }
 
     const feedData = await request.json();
+    if (feedData.action === 'append') return appendFeed(feedData.category_id, null, feedData.img_url);
 
     if (!feedData.category_id) {
       return NextResponse.json({ error: '场景分类ID不能为空' }, { status: 400 });
@@ -271,6 +313,7 @@ async function PATCH_FEEDS(request: NextRequest): Promise<NextResponse> {
     }
 
     const payload = await request.json();
+    if (payload?.action === 'transfer') return appendFeed(payload.category_id, payload.id, null);
 
     if (payload?.updates !== undefined || payload?.action === 'move' || payload?.action === 'repair') {
       const { categoryId, action, version, updates } = payload;
@@ -396,6 +439,8 @@ export async function GET(request: NextRequest) {
     });
   }
 
+  const view = searchParams.get('view');
+  if (view) return feedView(request, view, searchParams);
   if (isCategory) {
     return GET_CATEGORIES();
   }

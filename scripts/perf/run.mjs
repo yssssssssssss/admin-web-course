@@ -12,6 +12,8 @@ import {fileURLToPath} from 'node:url';
 import {chromium} from 'playwright-core';
 import jwt from 'jsonwebtoken';
 import {build} from './build.mjs';
+import {checkFeedUI} from './feed-ui.mjs';
+import {category,feedId} from '../support/feeds.mjs';
 import {checkProgressUI} from './progress-ui.mjs';
 import {localPostgres} from './postgres.mjs';
 import {fixture, owner, course} from './fixture.mjs';
@@ -120,8 +122,34 @@ async function drive(base) {
       return {ms,bytes};
     });
   }
+  if (enabled('feed') && db.feedPages) {
+    await db.configure.feeds(1005);
+    for (const view of ['summary','recent']) {
+      await measure('feed-'+view,()=>{},async ()=>{
+        const {ms,bytes,json} = await api('feeds?view='+view+'&categoryId='+category);
+        if (view==='summary') assert.equal(json.data[0].total,1005);
+        else {
+          assert.equal(json.data.length,30);
+          assert(!('prompt_top' in json.data[0]));
+        }
+        return {ms,bytes};
+      });
+    }
+    let version;
+    await measure('feed-move-500',async ()=>{
+      await db.configure.feeds(500);
+      version = (await api('feeds?view=manual&categoryId='+category)).json.version;
+    },async ()=>{
+      const {ms,bytes,json} = await api('feeds',{action:'move',categoryId:category,
+        id:feedId(1),targetId:feedId(500),after:true,version});
+      assert.equal(json.updated,500);
+      assert((await db.feedOrder()).every((f,i)=>f.sort_number===(i || 500)));
+      return {ms,bytes};
+    });
+  }
+  const checkFeed = enabled('feed') && db.feedPages;
   const checkUI = db.progressSQL && (enabled('progress') || enabled('read'));
-  if (enabled('activity') || checkUI) {
+  if (enabled('activity') || checkUI || checkFeed) {
     browser = await chromium.launch({channel:'chrome',headless:true});
     report.chrome = browser.version();
     const context = await browser.newContext({serviceWorkers:'block'});
@@ -134,7 +162,12 @@ async function drive(base) {
       await db.configure.progress(100);
       report.progressUI = await checkProgressUI(page,base,course);
     }
+    if (checkFeed) {
+      await db.configure.feeds(1005);
+      report.feedUI = await checkFeedUI(page,base);
+    }
     if (!enabled('activity')) return;
+    page.setDefaultTimeout(30000);
     for (const n of [20,100,500]) {
       const cards = page.locator('[draggable=true]').filter({has:page.locator('[title="排序序号"]')});
       const setup = async () => {

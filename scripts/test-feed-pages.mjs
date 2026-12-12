@@ -7,7 +7,7 @@ import {category, feedId, installFeeds, seedFeeds} from './support/feeds.mjs';
 async function setup(t, n=1005) {
   const db = new PGlite();
   t.after(()=>db.close());
-  await db.exec('create role anon; create role authenticated; create role service_role');
+  await db.exec('create role anon; create role authenticated; create role service_role bypassrls');
   await installFeeds(db,'.');
   await seedFeeds(db,n);
   await db.exec('set role service_role');
@@ -54,4 +54,42 @@ test('legacy batches enforce valid IDs and positions, repair handles gaps and ti
   await db.exec('update feeds set sort_number=null');
   await call("save_feed_order('teacher',$1,null,null,null,null,null,true)",[category]);
   assert.deepEqual(await order(),[row(1,1),row(2,2),row(3,3),row(4,4)]);
+});
+
+test('summary and both sort modes cover more than 1000 items without returning prompts', async t=>{
+  const {db,call,move} = await setup(t);
+  const read = (view,offset=0,version=null)=>call('read_feed_page($1,$2,$3,$4)',[view,category,offset,version]);
+  await db.query("update feeds set prompt_top=null, ai_analyzed_at='2026-01-01' where id=$1",[feedId(1004)]);
+  await db.query("update feeds set prompt_top=null, img_url='example' where id=$1",[feedId(1005)]);
+  const summary = await read('summary');
+  assert.equal(summary.data[0].total,1005);
+  const recent = await read('recent');
+  assert.equal(recent.data[0].id,feedId(1004));
+  assert.equal(recent.data.length,30);
+  assert.equal(recent.data[1].is_analyzed,true);
+  assert(!('prompt_top' in recent.data[1]));
+  const ids = [];
+  const manual = await read('manual');
+  for(let i=0;i<1005;i+=30) {
+    ids.push(...(await read('manual',i,manual.version)).data.map(f=>f.id));
+  }
+  assert.deepEqual(ids,Array.from({length:1005},(_,i)=>feedId(i+1)));
+  assert.deepEqual((await read('targets')).data,[feedId(1005)]);
+  const saved = await move(1,40,true,manual.version);
+  await assert.rejects(read('manual',30,manual.version),{code:'P0409'});
+  assert.equal((await read('recent')).data[0].id,feedId(1004));
+  assert.equal((await read('manual',30,saved.version)).data[9].id,feedId(1));
+});
+
+test('uploads append after unloaded pages, batch analysis claims are exclusive and skip historical prompts', async t=>{
+  const {db,call} = await setup(t);
+  const added = await call("append_feed($1,null,'image')",[category]);
+  assert.equal(added.sort_number,1006);
+  const claim = id=>call("claim_feed_analysis($1,$2)",[category,id]);
+  assert.equal(await claim(feedId(999)),false);
+  assert.equal(await claim(added.id),true);
+  assert.equal(await claim(added.id),false);
+  await db.query("update feeds set ai_analyzed_at=now() where id=$1",[added.id]);
+  await db.query('delete from feed_analysis_claims where feed_id=$1',[added.id]);
+  assert.equal(await claim(added.id),false);
 });
