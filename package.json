@@ -8,7 +8,8 @@
     "start": "next start -p 8004",
     "deploy:prod": "bash ./deploy.sh",
     "lint": "eslint",
-    "test": "node --test scripts/test-*.mjs scripts/test-tencent-video-url.js"
+    "test": "node --test scripts/test-*.mjs scripts/test-tencent-video-url.js",
+    "perf": "node scripts/perf/run.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.81.1",
@@ -45,6 +46,7 @@
     "@types/react-dom": "^19",
     "eslint": "^9",
     "eslint-config-next": "16.0.3",
+    "playwright-core": "1.56.1",
     "tailwindcss": "^4",
     "typescript": "^5"
   }

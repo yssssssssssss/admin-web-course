@@ -1,22 +1,10 @@
 import assert from 'node:assert/strict';
 import {createHash, randomUUID} from 'node:crypto';
 import {createRequire} from 'node:module';
-import {readFileSync} from 'node:fs';
 import test from 'node:test';
-import vm from 'node:vm';
-import ts from 'typescript';
+import {load} from './support/load.mjs';
 
 const require = createRequire(import.meta.url);
-function load(path, stubs, env = {}) {
-  const source = readFileSync(new URL('../src/' + path, import.meta.url), 'utf8');
-  const {outputText} = ts.transpileModule(source, {compilerOptions: {
-    esModuleInterop: true, module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022,
-  }});
-  const module = {exports: {}};
-  vm.runInNewContext(outputText, {module, exports:module.exports, URL, Buffer, console,
-    process:{env}, require: id => stubs[id] ?? require(id)});
-  return module.exports;
-}
 
 test('server session accepts only a current signed JWT', async () => {
   const jwt = load('lib/jwt.ts', {}, {JWT_SECRET: 'isolated-test-only'});

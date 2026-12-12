@@ -1,0 +1,200 @@
+import assert from 'node:assert/strict';
+import {spawn} from 'node:child_process';
+import {randomBytes} from 'node:crypto';
+import {once} from 'node:events';
+import {mkdtempSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync} from 'node:fs';
+import {createServer} from 'node:net';
+import {tmpdir, arch, platform} from 'node:os';
+import {join} from 'node:path';
+import {setTimeout as delay} from 'node:timers/promises';
+import {parseArgs} from 'node:util';
+import {fileURLToPath} from 'node:url';
+import {chromium} from 'playwright-core';
+import jwt from 'jsonwebtoken';
+import {build} from './build.mjs';
+import {fixture, owner, course} from './fixture.mjs';
+
+const {values} = parseArgs({options:{
+  ref:{type:'string',default:'HEAD'}, samples:{type:'string',default:'20'},
+  output:{type:'string'}, only:{type:'string',default:'all'},
+}});
+const samples = Number(values.samples);
+assert(Number.isInteger(samples) && samples >= 1 && samples <= 1000);
+assert(['all','build','read','feed','activity'].includes(values.only));
+const enabled = name => values.only === 'all' || values.only === name;
+const host = '127.0.0.1';
+const dir = mkdtempSync(join(tmpdir(),'admin-perf-'));
+const source = join(dir, 'source');
+const release = join(dir, 'release');
+mkdirSync(source);
+const secret = randomBytes(32).toString('hex');
+const token = jwt.sign({userId:owner, username:'fixture', wechatAppId:'demo'},secret,{expiresIn:'1h'});
+const env = {
+  PATH:process.env.PATH, HOME:dir, TMPDIR:dir, NEXT_TELEMETRY_DISABLED:'1',
+  COPYFILE_DISABLE:'1', NODE_ENV:'production', JWT_SECRET:secret,
+  NEXT_PUBLIC_SUPABASE_URL:'http://127.0.0.1:1',
+  NEXT_PUBLIC_SUPABASE_ANON_KEY:'test', SUPABASE_SERVICE_ROLE_KEY:'test',
+  WECHAT_COMPONENT_STATE_FILE:join(dir, 'wechat.json'),
+};
+let app, browser, db;
+const report = {platform:platform()+'-'+arch(), samples, concurrency:1, scenarios:{}};
+const round = v => Math.round(v*100)/100;
+
+async function measure(name, setup, run) {
+  const results = [];
+  // First request in this scenario is separate from the repeated samples.
+  for (let i=0; i<=samples; i++) {
+    await setup();
+    const before = {...db.counters};
+    const data = await run();
+    assert.equal(db.counters.errors,0);
+    results.push({...data, restCalls:db.counters.requests-before.requests,
+      restBytes:db.counters.bytes-before.bytes});
+  }
+  const first = results.shift();
+  const times = results.map(r => r.ms).sort((a,b) => a-b);
+  const percentile = p => times[Math.ceil(times.length*p)-1];
+  const valid = [first,...results].every(r=>r.correct !== false);
+  const summary = {firstMs:first.ms, p50:percentile(.5),valid,
+    ...(samples >= 20 ? {p95:percentile(.95)} : {}),
+    ...(samples >= 100 ? {p99:percentile(.99)} : {}),
+    restCalls:first.restCalls,restBytes:first.restBytes};
+  assert(results.every(r => r.restCalls === first.restCalls && r.httpCalls === first.httpCalls),
+    'inconsistent request count for '+name);
+  report.scenarios[name] = {summary, first, samples:results};
+  console.error(name, summary);
+}
+
+async function drive(base) {
+  const api = async (path, data) => {
+    const start = performance.now();
+    const res = await fetch(base+'/api/'+path, {
+      headers:{cookie:'admin_jwt='+token,'content-type':'application/json'},
+      method:data ? 'PATCH' : 'GET',body:data ? JSON.stringify(data) : undefined,
+      signal:AbortSignal.timeout(60000),
+    });
+    const buf = await res.arrayBuffer();
+    const ms = round(performance.now()-start);
+    assert.equal(res.status,200,path+' returned '+res.status);
+    return {ms,bytes:buf.byteLength,json:JSON.parse(Buffer.from(buf))};
+  };
+  if (enabled('read')) {
+    db.configure.feeds(10000);
+    db.configure.progress(100);
+    await db.configure.activities(500);
+    for (const path of ['courses','courses/'+course+'/chapters','courses/'+course+'/users',
+      'feeds?category=true','feeds?limit=1000','cases/list','activity/list',
+      'users/search?keyword=S-','home/config','home/versions']) {
+      await measure(path,()=>{},async () => {
+        const {ms,bytes,json} = await api(path);
+        assert(json && !json.error);
+        const list = json.data ?? json.chapters ?? json;
+        return {ms,bytes,rows:Array.isArray(list) ? list.length : undefined};
+      });
+    }
+    // One complete control and two intentionally capped workloads.
+    for (const n of [20,100,10000]) {
+      db.configure.progress(n);
+      await measure('progress-'+n,()=>{},async () => {
+        const {ms,bytes,json} = await api('courses/'+course+'/learning-progress?page=1');
+        const expected = {totalVideos:100,totalStudents:n,startedStudents:n,
+          completedVideos:n*50,averagePercent:50};
+        const correct = Object.entries(expected).every(([k,v])=>json.stats[k]===v)
+          && json.students.length===20 && json.students.every(s=>s.percent===50);
+        if (n===20) assert(correct,'complete control failed');
+        return {ms,bytes,correct,expected,observed:json.stats};
+      });
+    }
+  }
+  if (enabled('feed')) {
+    let feeds;
+    await measure('feed-patch-500',()=>{feeds=db.configure.feeds(500);},async () => {
+      const updates = feeds.map(({id},i)=>({id,sort_number:i===0 ? 500 : i}));
+      const {ms,bytes,json} = await api('feeds',{updates});
+      assert(json.success);
+      assert.deepEqual(feeds.map(f=>f.sort_number),updates.map(u=>u.sort_number));
+      return {ms,bytes};
+    });
+  }
+  if (enabled('activity')) {
+    browser = await chromium.launch({channel:'chrome',headless:true});
+    report.chrome = browser.version();
+    const context = await browser.newContext({serviceWorkers:'block'});
+    await context.addCookies([{name:'admin_jwt',value:token,url:base}]);
+    await context.route('**/*', route => new URL(route.request().url()).origin === base
+      ? route.continue() : route.abort());
+    const page = await context.newPage();
+    page.on('pageerror', err => console.error(err.message));
+    for (const n of [20,100,500]) {
+      const cards = page.locator('[draggable=true]').filter({has:page.locator('[title="排序序号"]')});
+      const setup = async () => {
+        await db.configure.activities(n);
+        await page.goto(base+'/community');
+        await cards.nth(n-1).waitFor({state:'attached'});
+        assert.equal(await cards.first().locator('h4').textContent(),'A-1');
+      };
+      await measure('activity-drag-'+n,setup,async () => {
+        const responses = [];
+        const collect = r => {if (r.url().startsWith(base+'/api/activity/')) responses.push(r);};
+        page.on('response',collect);
+        await cards.first().dispatchEvent('dragstart');
+        const done = page.waitForResponse(r =>
+          ['/api/activity/list','/api/activity/sort'].includes(new URL(r.url()).pathname),
+          {timeout:90000});
+        const start = performance.now();
+        await cards.last().dispatchEvent('drop');
+        const response = await done;
+        await response.finished();
+        const ms = round(performance.now()-start);
+        page.off('response',collect);
+        assert(responses.every(r => r.ok()), 'failed activity request');
+        await page.waitForFunction(() =>
+          document.querySelector('[draggable=true] h4')?.textContent==='A-2');
+        const saved = await db.order();
+        assert.deepEqual(saved.map(a=>a.title),Array.from({length:n},(_,i)=>'A-'+((i+1)%n+1)));
+        assert(saved.every((a,i)=>a.sort_number===i+1));
+        const domNodes = await page.locator('*').count();
+        return {ms,domNodes,httpCalls:responses.length,writes:responses.filter(r=>r.request().method()==='POST').length};
+      });
+    }
+  }
+}
+
+try {
+  const {root,metrics} = build(source,values.ref,env);
+  report.build = metrics;
+  console.error(metrics);
+  renameSync(root,release); // no fallback to dependencies in the source directory
+  db = await fixture(source);
+  const portProbe = createServer().listen(0,host);
+  await once(portProbe,'listening');
+  const port = portProbe.address().port;
+  await new Promise(resolve=>portProbe.close(resolve));
+  const base = 'http://'+host+':'+port;
+  const observer = fileURLToPath(new URL('./observe.mjs',import.meta.url));
+  const usage = join(dir,'resource.json');
+  app = spawn(process.execPath,['--import',observer,'server.js'],{cwd:release,stdio:['ignore',2,2],
+    env:{...env,HOSTNAME:host,PORT:String(port),NEXT_PUBLIC_SUPABASE_URL:db.url,PERF_USAGE_FILE:usage}});
+  for(let attempt=0;attempt<100;attempt++) {
+    assert(app.exitCode===null && attempt<99,'isolated server failed to start');
+    if (await fetch(base+'/login').then(r=>r.ok).catch(()=>false)) break;
+    await delay(100);
+  }
+  await drive(base);
+  app.kill('SIGTERM');
+  await once(app,'exit');
+  app = null;
+  report.nodeServer = JSON.parse(readFileSync(usage,'utf8'));
+  report.fixtureErrors = db.counters.errors;
+  const json = JSON.stringify(report,null,2)+'\n';
+  if (values.output) writeFileSync(values.output,json,{flag:'wx'});
+  else process.stdout.write(json);
+} finally {
+  await browser?.close();
+  if (app && app.exitCode===null) {
+    app.kill('SIGTERM');
+    await once(app,'exit');
+  }
+  await db?.close();
+  rmSync(dir,{recursive:true,force:true});
+}

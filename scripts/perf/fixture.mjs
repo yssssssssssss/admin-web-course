@@ -1,0 +1,122 @@
+// Small, loopback-only PostgREST double. Unknown routes fail rather than
+// forwarding to a real project. Only the activity table executes real SQL.
+import {PGlite} from '@electric-sql/pglite';
+import {createServer} from 'node:http';
+import {readFileSync, existsSync} from 'node:fs';
+import {once} from 'node:events';
+
+const uuid = n => '00000000-0000-4000-8000-' + String(n).padStart(12, '0');
+export const owner = uuid(1);
+export const course = uuid(2);
+const category = uuid(3);
+const rows = (n, fn) => Array.from({length:n}, (_, i) => fn(i+1));
+const cap = 1000;
+const student = n => uuid(n+10000);
+const stamp = '2026-01-01T00:00:00Z';
+
+export async function fixture(dir) {
+  const db = new PGlite();
+  await db.exec(`
+    create role anon; create role authenticated; create role service_role;
+    create table activities(id uuid primary key, user_id uuid not null,
+      sort_number integer, title text, created_at timestamptz default '2026-01-01');
+  `);
+  const migration = dir + '/migration/sql/004_activity_order.sql';
+  if (existsSync(migration)) await db.exec(readFileSync(migration, 'utf8'));
+  let feeds = [];
+  let students = 100;
+  const counters = {requests:0, bytes:0, errors:0};
+  const order = async () => (await db.query('select * from activities order by sort_number, id')).rows;
+  const configure = {
+    async activities(n) {
+      await db.exec('truncate activities');
+      await db.query(`insert into activities(id,user_id,sort_number,title)
+        select ('00000000-0000-4000-8000-'||lpad(i::text,12,'0'))::uuid,$1,i,'A-'||i
+        from generate_series(1,$2::int) i`, [owner,n]);
+    },
+    feeds(n) {
+      feeds = rows(n, i => ({id:uuid(i+100),category_id:category,sort_number:i,
+        feed_title:'F-'+i, prompt_top:'x'.repeat(128),status:true}));
+      return feeds;
+    },
+    progress(n) { students = n; },
+  };
+
+  async function handle(req, res) {
+    const url = new URL(req.url, 'http://localhost');
+    const q = url.searchParams;
+    const table = url.pathname.replace(/^\/rest\/v1\//, '');
+    const eq = key => q.get(key)?.slice(3);
+    const single = req.headers.accept?.includes('vnd.pgrst.object');
+    const send = (data, total) => {
+      const json = JSON.stringify(single && Array.isArray(data) ? data[0] : data);
+      if (total !== undefined) res.setHeader('Content-Range', '*/'+total);
+      res.setHeader('Content-Type','application/json');
+      if (req.method !== 'HEAD') counters.bytes += Buffer.byteLength(json);
+      res.end(json);
+    };
+    let raw = '';
+    for await (const chunk of req) raw += chunk;
+    const body = raw ? JSON.parse(raw) : null;
+    if (req.method === 'PATCH' && table === 'activities') {
+      return send((await db.query('update activities set sort_number=$1 where id=$2 returning *',
+        [body.sort_number,eq('id')])).rows);
+    }
+    if (req.method === 'POST' && table === 'rpc/save_activity_order') {
+      const result = await db.query('select save_activity_order($1,$2,$3) as n',
+        [body.p_actor,body.p_ids,JSON.stringify(body.p_expected)]);
+      return send(result.rows[0].n);
+    }
+    if (req.method === 'PATCH' && table === 'feeds') {
+      const row = feeds.find(f => f.id === eq('id'));
+      row.sort_number = body.sort_number;
+      return send([{id:row.id}]);
+    }
+    if (req.method !== 'GET' && req.method !== 'HEAD') throw Error('unexpected write '+table);
+    switch (table) {
+      case 'activities': return send((await order()).slice(0,cap));
+      case 'feeds_category': return send([{id:category,feed_name:'Fixture',sort_number:1}]);
+      case 'feeds': {
+        const sorted = feeds.slice().sort((a,b) => a.sort_number-b.sort_number);
+        const offset = Number(q.get('offset'));
+        const columns = q.get('select');
+        const page = sorted.slice(offset,offset+Math.min(cap,Number(q.get('limit') || cap)));
+        return send(columns?.startsWith('id,') ? page.map(f =>
+          Object.fromEntries(columns.split(',').map(k => [k,f[k]]))) : page, feeds.length);
+      }
+      case 'cases': return send(rows(cap,i => ({id:uuid(i),title:'Case '+i,
+        target_user_id:owner,content_html:'x'.repeat(256),created_at:stamp})));
+      case 'courses': return send([{course_id:course,user_id:owner,title:'Fixture',created_at:stamp}]);
+      case 'chapters_category': return send([]);
+      case 'course_chapters': return send(rows(100,i => ({id:uuid(i),title:'Chapter '+i,chapter_number:i})));
+      case 'course_authorizations': return send(rows(Math.min(students,cap),i => ({
+        user_id:student(i),status:'active',user:{user_id:student(i),user_name:'S-'+i,app_id:'demo'}})));
+      case 'users':
+        if (q.has('user_id') && eq('user_id') === owner) return send([{app_id:'demo'}]);
+        return send(rows(Math.min(students,cap,Number(q.get('limit') || cap)),i => ({
+          user_id:student(i),user_name:'S-'+i})));
+      case 'course_learning_progress': {
+        // Generate the prefix actually returned by a capped service. All students
+        // watched the first 50 videos to completion out of 100, i.e. 50% each.
+        return send(rows(Math.min(cap,students*50),i => ({
+          user_id:student(Math.ceil(i/50)),video_id:uuid((i-1)%50+1),
+          completed:true,max_progress_percent:100,last_viewed_at:stamp})));
+      }
+      case 'home_configs': return send([{id:uuid(1),user_id:owner,current_version:uuid(2)}]);
+      case 'home_config_versions': return send([{id:uuid(2),hero:{},created_at:stamp}]);
+      default: throw Error('unexpected read '+table);
+    }
+  }
+  const server = createServer({maxHeaderSize:128*1024}, (req,res) => {
+    counters.requests++;
+    handle(req,res).catch(err => {
+      console.error('Fixture failed:',err.message);
+      counters.errors++;
+      res.writeHead(500).end('{}');
+    });
+  });
+  server.listen(0,'127.0.0.1');
+  await once(server,'listening');
+  return {url:'http://127.0.0.1:'+server.address().port, configure, counters, order,
+    async close() {server.close(); server.closeAllConnections(); await db.close();}};
+}
