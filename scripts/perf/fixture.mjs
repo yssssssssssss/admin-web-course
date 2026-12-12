@@ -140,6 +140,7 @@ export async function fixture(dir, db = new PGlite()) {
         [owner,eq('id')??null])).rows);
     }
     switch (table) {
+      case 'product_tags': return send([]);
       case 'activities': return send((await order()).slice(0,cap));
       case 'feeds_category': return send([{id:category,feed_name:'Fixture',sort_number:1}]);
       case 'feeds': {

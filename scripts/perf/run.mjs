@@ -322,6 +322,7 @@ try {
   app = null;
   report.nodeServer = JSON.parse(readFileSync(usage,'utf8'));
   report.fixtureErrors = db.counters.errors;
+  assert.equal(report.fixtureErrors,0,'unexpected fixture request during UI checks');
   const json = JSON.stringify(report,null,2)+'\n';
   if (values.output) writeFileSync(values.output,json,{flag:'wx'});
   else process.stdout.write(json);

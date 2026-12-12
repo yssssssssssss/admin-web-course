@@ -32,7 +32,7 @@ begin
     select * from matches order by created_at desc nulls last,id desc
     limit p_size offset (select ((meta->>'page')::bigint-1)*p_size from paging)
   ), details as (
-    select u.user_id,coalesce(u.user_name,'') as user_name,u.phone,u.avatar_url,u.create_time,
+    select u.user_id,coalesce(u.user_name,'') as user_name,u.phone,u.avatar_url,
       a.id,a.created_at,a.start_date,a.end_date,public.grant_version(a) as version,
       case when a.status is distinct from 'active' then coalesce(a.status::text,'revoked')
            when a.end_date<today then 'expired' when a.start_date>today then 'scheduled'
@@ -41,7 +41,7 @@ begin
   )
   select jsonb_build_object('pagination',(select meta from paging),
     'data',coalesce(jsonb_agg(jsonb_build_object(
-      'user_id',d.user_id,'user_name',d.user_name,'phone',d.phone,'avatar_url',d.avatar_url,'create_time',d.create_time,
+      'user_id',d.user_id,'user_name',d.user_name,'phone',d.phone,'avatar_url',d.avatar_url,'create_time',d.created_at,
       'version',d.version,'hasPermission',d.state='active',
       'authorizationInfo',jsonb_build_object('status',d.state,'start_date',d.start_date,'end_date',d.end_date)
     ) order by d.created_at desc nulls last,d.id desc),'[]'::jsonb))

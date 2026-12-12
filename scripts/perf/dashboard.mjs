@@ -109,6 +109,10 @@ export async function checkDashboardUI(page,base,course){
     await button('授予权限').waitFor();
 
     await page.goto(base+'/home');
+    const source=page.locator('select').filter({has:page.locator('option[value="activity"]')});
+    await source.selectOption('activity');
+    await page.getByRole('navigation',{name:'列表分页'}).getByRole('button',{name:'末页'}).click();
+    await page.getByRole('option',{name:'A-500',exact:true}).waitFor({state:'attached'});
     const card=page.getByText('Version 1',{exact:true}).locator('..');
     await card.getByRole('button',{name:'预览',exact:true}).click();
     await button('退出预览').waitFor();
@@ -124,7 +128,7 @@ export async function checkDashboardUI(page,base,course){
     await old.getByRole('button',{name:'删除'}).click();
     await page.getByText('Version 2',{exact:true}).waitFor({state:'detached'});
     return {caseLastPage:true,caseDetail:true,grantSearch:true,batchGrant:true,revoke:true,
-      preview:true,apply:true,save:true,delete:true};
+      activityPicker:true,preview:true,apply:true,save:true,delete:true};
   }finally{
     page.off('dialog',dialogs);
   }

@@ -24,7 +24,7 @@ begin
   select public.dashboard_page(p_page,p_size,count(*)) into paging
     from public.cases where target_user_id=p_actor;
   select jsonb_agg(to_jsonb(item)) into rows_json from (
-    select id,title,left(content,160) as content,user_name,user_avatar,created_at,updated_at,status,is_pinned,
+    select id,title,left(content,160) as content,user_name,user_avatar,created_at,status,is_pinned,
       jsonb_path_query_array(to_jsonb(tags),'$[0 to 1]') as tags
     from public.cases where target_user_id=p_actor
     order by case when is_pinned then 0 when status='draft' then 1 else 2 end,

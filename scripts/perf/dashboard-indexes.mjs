@@ -24,7 +24,7 @@ const writes={
   versions:`insert into home_config_versions(user_id,config_id,hero) select user_id,id,'{}' from home_configs limit 500`,
 };
 const reads={
-  casePage:`select id,title,left(content,160),user_name,user_avatar,created_at,updated_at,status,is_pinned,
+  casePage:`select id,title,left(content,160),user_name,user_avatar,created_at,status,is_pinned,
     jsonb_path_query_array(to_jsonb(tags),'$[0 to 1]') from cases where target_user_id=${owner} order by ${order} limit 10`,
   cases:`select dashboard_cases(${owner},1,10)`,
   casePage500:`select dashboard_cases(${owner},500,10)`,

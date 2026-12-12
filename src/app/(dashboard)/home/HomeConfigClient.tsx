@@ -1102,7 +1102,7 @@ export function HomeConfigClient() {
                       <p className="text-xs text-muted">
                         {featuredProductLoading
                           ? "加载中..."
-                          : `可选${featuredProductSource === "course" ? "课程" : "圈子活动"}：${featuredProductOptions.length} 个`}
+                          : `可选${featuredProductSource === "course" ? "课程" : "圈子活动"}：${featuredProductSource === "course" ? featuredProductOptions.length : activityPage.pagination?.total ?? 0} 个`}
                       </p>
                     </div>
                     <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-4">

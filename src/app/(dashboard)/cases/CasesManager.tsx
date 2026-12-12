@@ -6,7 +6,7 @@ import "quill/dist/quill.snow.css";
 import { useDashboardPage } from '@/hooks/useDashboardPage';
 import { Pager } from '@/components/dashboard/Pager';
 
-type CaseSummary = Pick<CaseRecord, 'id' | 'title' | 'content' | 'tags' | 'user_name' | 'user_avatar' | 'status' | 'is_pinned' | 'created_at' | 'updated_at'>;
+type CaseSummary = Pick<CaseRecord, 'id' | 'title' | 'content' | 'tags' | 'user_name' | 'user_avatar' | 'status' | 'is_pinned' | 'created_at'>;
 
 const emptyCase: CaseRecord = {
   title: "",
@@ -297,11 +297,6 @@ const CaseListItem = React.memo(({
       </td>
     </tr>
   );
-}, (prevProps, nextProps) => {
-  return prevProps.item.id === nextProps.item.id &&
-    prevProps.item.updated_at === nextProps.item.updated_at &&
-    prevProps.item.status === nextProps.item.status &&
-    prevProps.item.is_pinned === nextProps.item.is_pinned;
 });
 
 CaseListItem.displayName = 'CaseListItem';
