@@ -76,7 +76,8 @@ function ImageSlot({
   const [original, setOriginal] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const [state, setState] = useState<'loading' | 'loaded' | 'failed' | 'retry'>('loading');
-  const active = near || preload || priority;
+  // A drag can move the priority row. Keep the decoded image when it moves.
+  const active = near || preload || priority || state === 'loaded';
   const resized = !!src && !original && canResize(src);
 
   useEffect(() => {

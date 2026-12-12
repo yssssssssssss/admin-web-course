@@ -168,6 +168,7 @@ async function feed(page,base,check){
   await rows.nth(29).waitFor();
   await rows.first().locator('img').waitFor();
   const expanded=await snapshot(page);
+  expanded.firstPriority=await rows.first().locator('img').evaluate(image=>image.fetchPriority);
   assert(await visible(rows.first().locator('img')),await rows.first().locator('img').evaluate(el=>el.outerHTML));
   await check?.('feed',rows.first().locator('img'));
   await rows.last().scrollIntoViewIfNeeded();
@@ -175,6 +176,18 @@ async function feed(page,base,check){
   await last.waitFor();
   const scrolled=await snapshot(page);
   assert(await visible(last));
+  // Also visit every row. A jump to the end alone could mistake skipped
+  // content for smaller files. Use enough overlap to traverse both layouts.
+  for(let i=26;i>=0;i-=3){
+    await rows.nth(i).evaluate(async row=>{
+      row.scrollIntoView({block:'center',behavior:'instant'});
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+    });
+  }
+  await rows.last().scrollIntoViewIfNeeded();
+  await page.waitForFunction(()=>[...document.querySelectorAll('[data-type=feed] img')]
+    .filter(image=>image.complete && image.naturalWidth>0).length===30);
+  const allRows=await snapshot(page);
   await last.click();
   const large=page.getByAltText('预览图',{exact:true});
   await large.waitFor();
@@ -182,7 +195,7 @@ async function feed(page,base,check){
   const preview=await snapshot(page);
   assert.equal(await large.evaluate(img=>new URL(img.currentSrc).pathname),prefix+'feed-30.jpg');
   assert.equal(await large.evaluate(img=>img.naturalWidth),1120);
-  return {collapsed,expanded,scrolled,preview};
+  return {collapsed,expanded,scrolled,allRows,preview};
 }
 
 async function landing(page,base,check){
@@ -289,11 +302,14 @@ export async function measureImages({browser,db,base,token,samples,sources,relea
         assert.equal(result.initial.heroLcp,true);
         assert.equal(result.products.originals,1,'avatars and product cards use thumbnails');
         assert.equal(result.collapsed.downloads,0);
+        assert.equal(result.expanded.firstPriority,'high');
         assert.equal(result.expanded.helpers,0,'the list must use one image loader');
         assert.equal(result.expanded.originals,0,'no full-size image on expand');
         assert(result.expanded.downloads>0 && result.expanded.downloads<30);
         assert(result.scrolled.downloads>result.expanded.downloads);
         assert.equal(result.scrolled.originals,0);
+        assert.equal(result.allRows.downloads,30);
+        assert.equal(result.allRows.originals,0);
         assert.equal(result.preview.originals,1,'opening a preview downloads just that original');
       }
       data.push(result);

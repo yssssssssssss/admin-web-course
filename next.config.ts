@@ -13,7 +13,6 @@ const region = process.env.TENCENT_COS_REGION || process.env.COS_REGION;
 const imageHost = bucket && region && /^[a-z0-9-]+-\d+$/.test(bucket) && /^[a-z0-9-]+$/.test(region)
   ? `${bucket}.cos.${region}.myqcloud.com` : '';
 
-
 const allowedHostnames: string[] = [
   imageHost,
   '2.z.wiki', // 用户头像域名

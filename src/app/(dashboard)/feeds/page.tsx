@@ -1078,7 +1078,7 @@ export default function FeedsPage() {
                       </thead>
                       <tbody className="divide-y divide-gray-700">
                         {/* 使用传统方式渲染feed列表，配合图片懒加载 */}
-                        {categoryFeeds.map(feed => {
+                        {categoryFeeds.map((feed, index) => {
                           // 计算当前行的拖拽状态类
                           const dragClasses = [];
                           if (isReordering) dragClasses.push('opacity-70');
@@ -1134,6 +1134,7 @@ export default function FeedsPage() {
                                 <LazyImage
                                   src={feed.img_url}
                                   width={56} height={80}
+                                  priority={index === 0}
                                   alt={feed.feed_title || '商品图'}
                                   className="w-14 h-20 object-cover rounded border border-gray-700 shadow-sm cursor-pointer hover:opacity-90 transition-opacity"
                                   onClick={() => {
