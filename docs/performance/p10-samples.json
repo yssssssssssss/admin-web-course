@@ -1,0 +1,603 @@
+{
+  "before": {
+    "platform": "darwin-arm64",
+    "samples": 20,
+    "concurrency": 1,
+    "build": {
+      "commit": "a8774cabce794ebdb1f4ff36d4ee0d60a9a72139",
+      "node": "v22.23.5",
+      "next": "16.0.10",
+      "buildMs": 8786,
+      "standaloneKiB": 72624,
+      "archiveBytes": 17202607,
+      "included": []
+    },
+    "database": "PGlite",
+    "chrome": "159.0.8154.58",
+    "nodeServer": {
+      "cpuMs": 3329,
+      "peakRssKiB": 230672,
+      "loopDelayP95Ms": 11
+    },
+    "fixtureErrors": 0,
+    "images": {
+      "sources": {
+        "hero": {
+          "width": 1280,
+          "height": 1920,
+          "bytes": 704483,
+          "count": 1
+        },
+        "avatar": {
+          "width": 800,
+          "height": 800,
+          "bytes": 183876,
+          "count": 6
+        },
+        "product": {
+          "width": 1200,
+          "height": 1500,
+          "bytes": 516818,
+          "count": 4
+        },
+        "feed": {
+          "width": 1120,
+          "height": 1600,
+          "bytes": 513844,
+          "count": 30
+        }
+      },
+      "first": {
+        "initial": {
+          "helpers": 0,
+          "lcp": 52,
+          "cls": 0,
+          "heroLcp": true,
+          "downloads": 11,
+          "originals": 11,
+          "body": 3875011,
+          "transfer": 3878311
+        },
+        "students": {
+          "helpers": 0,
+          "lcp": 52,
+          "cls": 0,
+          "heroLcp": true,
+          "downloads": 11,
+          "originals": 11,
+          "body": 3875011,
+          "transfer": 3878311
+        },
+        "products": {
+          "helpers": 0,
+          "lcp": 52,
+          "cls": 0,
+          "heroLcp": true,
+          "downloads": 11,
+          "originals": 11,
+          "body": 3875011,
+          "transfer": 3878311
+        },
+        "collapsed": {
+          "helpers": 0,
+          "lcp": 60,
+          "cls": 0,
+          "heroLcp": false,
+          "downloads": 0,
+          "originals": 0,
+          "body": 0,
+          "transfer": 0
+        },
+        "expanded": {
+          "helpers": 5,
+          "lcp": 60,
+          "cls": 0,
+          "heroLcp": false,
+          "firstRowImageMs": 40,
+          "downloads": 16,
+          "originals": 16,
+          "body": 8221504,
+          "transfer": 8226304,
+          "firstPriority": "auto"
+        },
+        "scrolled": {
+          "helpers": 15,
+          "lcp": 60,
+          "cls": 0,
+          "heroLcp": false,
+          "firstRowImageMs": 40,
+          "downloads": 30,
+          "originals": 30,
+          "body": 15415320,
+          "transfer": 15424320
+        },
+        "allRows": {
+          "helpers": 30,
+          "lcp": 60,
+          "cls": 0,
+          "heroLcp": false,
+          "firstRowImageMs": 40,
+          "downloads": 30,
+          "originals": 30,
+          "body": 15415320,
+          "transfer": 15424320
+        },
+        "preview": {
+          "helpers": 30,
+          "lcp": 60,
+          "cls": 0,
+          "heroLcp": false,
+          "firstRowImageMs": 40,
+          "downloads": 30,
+          "originals": 30,
+          "body": 15415320,
+          "transfer": 15424320
+        }
+      },
+      "series": {
+        "initial": {
+          "helpers": [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+          "lcp": [48,48,48,48,44,48,44,48,48,44,48,48,44,48,52,48,48,44,44,44],
+          "cls": [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+          "heroLcp": [true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true],
+          "downloads": [11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11],
+          "originals": [11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11],
+          "body": [3875011,3875011,3875011,3875011,3875011,3875011,3875011,3875011,3875011,3875011,3875011,3875011,3875011,3875011,3875011,3875011,3875011,3875011,3875011,3875011],
+          "transfer": [3878311,3878311,3878311,3878311,3878311,3878311,3878311,3878311,3878311,3878311,3878311,3878311,3878311,3878311,3878311,3878311,3878311,3878311,3878311,3878311]
+        },
+        "students": {
+          "helpers": [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+          "lcp": [48,48,48,48,44,48,44,48,48,44,48,48,44,48,52,48,48,44,44,44],
+          "cls": [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+          "heroLcp": [true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true],
+          "downloads": [11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11],
+          "originals": [11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11],
+          "body": [3875011,3875011,3875011,3875011,3875011,3875011,3875011,3875011,3875011,3875011,3875011,3875011,3875011,3875011,3875011,3875011,3875011,3875011,3875011,3875011],
+          "transfer": [3878311,3878311,3878311,3878311,3878311,3878311,3878311,3878311,3878311,3878311,3878311,3878311,3878311,3878311,3878311,3878311,3878311,3878311,3878311,3878311]
+        },
+        "products": {
+          "helpers": [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+          "lcp": [48,48,48,48,44,48,44,48,48,44,48,48,44,48,52,48,48,44,44,44],
+          "cls": [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+          "heroLcp": [true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true],
+          "downloads": [11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11],
+          "originals": [11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11,11],
+          "body": [3875011,3875011,3875011,3875011,3875011,3875011,3875011,3875011,3875011,3875011,3875011,3875011,3875011,3875011,3875011,3875011,3875011,3875011,3875011,3875011],
+          "transfer": [3878311,3878311,3878311,3878311,3878311,3878311,3878311,3878311,3878311,3878311,3878311,3878311,3878311,3878311,3878311,3878311,3878311,3878311,3878311,3878311]
+        },
+        "collapsed": {
+          "helpers": [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+          "lcp": [32,32,32,32,32,32,36,36,32,32,32,32,28,32,36,28,32,36,36,36],
+          "cls": [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+          "heroLcp": [false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false],
+          "downloads": [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+          "originals": [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+          "body": [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+          "transfer": [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
+        },
+        "expanded": {
+          "helpers": [5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5,5],
+          "lcp": [32,32,32,32,32,32,36,36,32,32,32,32,28,32,36,28,32,36,36,36],
+          "cls": [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+          "heroLcp": [false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false],
+          "firstRowImageMs": [37,39,51,38,43,40,41,41,44,38,41,52,38,39,39,39,54,55,54,40],
+          "downloads": [16,16,16,16,16,16,16,16,16,16,16,16,16,29,16,16,29,29,29,29],
+          "originals": [16,16,16,16,16,16,16,16,16,16,16,16,16,29,16,16,29,29,29,29],
+          "body": [8221504,8221504,8221504,8221504,8221504,8221504,8221504,8221504,8221504,8221504,8221504,8221504,8221504,14901476,8221504,8221504,14901476,14901476,14901476,14901476],
+          "transfer": [8226304,8226304,8226304,8226304,8226304,8226304,8226304,8226304,8226304,8226304,8226304,8226304,8226304,14910176,8226304,8226304,14910176,14910176,14910176,14910176],
+          "firstPriority": ["auto","auto","auto","auto","auto","auto","auto","auto","auto","auto","auto","auto","auto","auto","auto","auto","auto","auto","auto","auto"]
+        },
+        "scrolled": {
+          "helpers": [15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15],
+          "lcp": [32,32,32,32,32,32,36,36,32,32,32,32,28,32,36,28,32,36,36,36],
+          "cls": [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+          "heroLcp": [false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false],
+          "firstRowImageMs": [37,39,51,38,43,40,41,41,44,38,41,52,38,39,39,39,54,55,54,40],
+          "downloads": [30,30,30,30,30,30,30,30,30,30,30,30,30,30,30,30,30,30,30,30],
+          "originals": [30,30,30,30,30,30,30,30,30,30,30,30,30,30,30,30,30,30,30,30],
+          "body": [15415320,15415320,15415320,15415320,15415320,15415320,15415320,15415320,15415320,15415320,15415320,15415320,15415320,15415320,15415320,15415320,15415320,15415320,15415320,15415320],
+          "transfer": [15424320,15424320,15424320,15424320,15424320,15424320,15424320,15424320,15424320,15424320,15424320,15424320,15424320,15424320,15424320,15424320,15424320,15424320,15424320,15424320]
+        },
+        "allRows": {
+          "helpers": [30,30,30,30,30,30,30,30,30,30,30,30,30,30,30,30,30,30,30,30],
+          "lcp": [32,32,32,32,32,32,36,36,32,32,32,32,28,32,36,28,32,36,36,36],
+          "cls": [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+          "heroLcp": [false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false],
+          "firstRowImageMs": [37,39,51,38,43,40,41,41,44,38,41,52,38,39,39,39,54,55,54,40],
+          "downloads": [30,30,30,30,30,30,30,30,30,30,30,30,30,30,30,30,30,30,30,30],
+          "originals": [30,30,30,30,30,30,30,30,30,30,30,30,30,30,30,30,30,30,30,30],
+          "body": [15415320,15415320,15415320,15415320,15415320,15415320,15415320,15415320,15415320,15415320,15415320,15415320,15415320,15415320,15415320,15415320,15415320,15415320,15415320,15415320],
+          "transfer": [15424320,15424320,15424320,15424320,15424320,15424320,15424320,15424320,15424320,15424320,15424320,15424320,15424320,15424320,15424320,15424320,15424320,15424320,15424320,15424320]
+        },
+        "preview": {
+          "helpers": [30,30,30,30,30,30,30,30,30,30,30,30,30,30,30,30,30,30,30,30],
+          "lcp": [32,32,32,32,32,32,36,36,32,32,32,32,28,32,36,28,32,36,36,36],
+          "cls": [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+          "heroLcp": [false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false],
+          "firstRowImageMs": [37,39,51,38,43,40,41,41,44,38,41,52,38,39,39,39,54,55,54,40],
+          "downloads": [30,30,30,30,30,30,30,30,30,30,30,30,30,30,30,30,30,30,30,30],
+          "originals": [30,30,30,30,30,30,30,30,30,30,30,30,30,30,30,30,30,30,30,30],
+          "body": [15415320,15415320,15415320,15415320,15415320,15415320,15415320,15415320,15415320,15415320,15415320,15415320,15415320,15415320,15415320,15415320,15415320,15415320,15415320,15415320],
+          "transfer": [15424320,15424320,15424320,15424320,15424320,15424320,15424320,15424320,15424320,15424320,15424320,15424320,15424320,15424320,15424320,15424320,15424320,15424320,15424320,15424320]
+        }
+      }
+    }
+  },
+  "after": {
+    "platform": "darwin-arm64",
+    "samples": 20,
+    "concurrency": 1,
+    "build": {
+      "commit": "6909aa17e46b03bb8f52c5123717bfe7c5d7dbd2",
+      "node": "v22.23.5",
+      "next": "16.0.10",
+      "buildMs": 9483,
+      "standaloneKiB": 72632,
+      "archiveBytes": 17196101,
+      "included": []
+    },
+    "database": "PGlite",
+    "chrome": "159.0.8154.58",
+    "nodeServer": {
+      "cpuMs": 4802,
+      "peakRssKiB": 354848,
+      "loopDelayP95Ms": 11
+    },
+    "fixtureErrors": 0,
+    "images": {
+      "sources": {
+        "hero": {
+          "width": 1280,
+          "height": 1920,
+          "bytes": 704483,
+          "count": 1
+        },
+        "avatar": {
+          "width": 800,
+          "height": 800,
+          "bytes": 183876,
+          "count": 6
+        },
+        "product": {
+          "width": 1200,
+          "height": 1500,
+          "bytes": 516818,
+          "count": 4
+        },
+        "feed": {
+          "width": 1120,
+          "height": 1600,
+          "bytes": 513844,
+          "count": 30
+        }
+      },
+      "first": {
+        "initial": {
+          "helpers": 0,
+          "lcp": 56,
+          "cls": 0,
+          "heroLcp": true,
+          "downloads": 1,
+          "originals": 1,
+          "body": 704483,
+          "transfer": 704783
+        },
+        "students": {
+          "helpers": 0,
+          "lcp": 56,
+          "cls": 0,
+          "heroLcp": true,
+          "downloads": 9,
+          "originals": 1,
+          "body": 762793,
+          "transfer": 765493
+        },
+        "products": {
+          "helpers": 0,
+          "lcp": 56,
+          "cls": 0,
+          "heroLcp": true,
+          "downloads": 9,
+          "originals": 1,
+          "body": 762793,
+          "transfer": 765493
+        },
+        "collapsed": {
+          "helpers": 0,
+          "lcp": 60,
+          "cls": 0,
+          "heroLcp": false,
+          "downloads": 0,
+          "originals": 0,
+          "body": 0,
+          "transfer": 0
+        },
+        "expanded": {
+          "helpers": 0,
+          "lcp": 60,
+          "cls": 0,
+          "heroLcp": false,
+          "firstRowImageMs": 39,
+          "downloads": 6,
+          "originals": 0,
+          "body": 6282,
+          "transfer": 8082,
+          "firstPriority": "high"
+        },
+        "scrolled": {
+          "helpers": 0,
+          "lcp": 60,
+          "cls": 0,
+          "heroLcp": false,
+          "firstRowImageMs": 39,
+          "downloads": 15,
+          "originals": 0,
+          "body": 15705,
+          "transfer": 20205
+        },
+        "allRows": {
+          "helpers": 0,
+          "lcp": 60,
+          "cls": 0,
+          "heroLcp": false,
+          "firstRowImageMs": 39,
+          "downloads": 30,
+          "originals": 0,
+          "body": 31410,
+          "transfer": 40410
+        },
+        "preview": {
+          "helpers": 0,
+          "lcp": 60,
+          "cls": 0,
+          "heroLcp": false,
+          "firstRowImageMs": 39,
+          "downloads": 31,
+          "originals": 1,
+          "body": 545254,
+          "transfer": 554554
+        }
+      },
+      "dashboard": {
+        "grants": {
+          "helpers": 0,
+          "lcp": 116,
+          "cls": 0,
+          "heroLcp": false,
+          "downloads": 2,
+          "originals": 0,
+          "body": 16898,
+          "transfer": 17498
+        },
+        "cases": {
+          "helpers": 0,
+          "lcp": 48,
+          "cls": 0,
+          "heroLcp": false,
+          "downloads": 1,
+          "originals": 0,
+          "body": 1227,
+          "transfer": 1527
+        }
+      },
+      "mobile": {
+        "initial": {
+          "helpers": 0,
+          "lcp": 32,
+          "cls": 0,
+          "heroLcp": true,
+          "downloads": 1,
+          "originals": 1,
+          "body": 704483,
+          "transfer": 704783
+        },
+        "students": {
+          "helpers": 0,
+          "lcp": 32,
+          "cls": 0,
+          "heroLcp": true,
+          "downloads": 7,
+          "originals": 1,
+          "body": 722471,
+          "transfer": 724571
+        },
+        "products": {
+          "helpers": 0,
+          "lcp": 32,
+          "cls": 0,
+          "heroLcp": true,
+          "downloads": 9,
+          "originals": 1,
+          "body": 836785,
+          "transfer": 839485
+        }
+      },
+      "quality2x": {
+        "cover": {
+          "display": [320,192],
+          "file": [320,400],
+          "format": "image/avif",
+          "bytes": 16144,
+          "psnrDb": 35.85
+        },
+        "avatar": {
+          "display": [64,64],
+          "file": [64,64],
+          "format": "image/avif",
+          "bytes": 754,
+          "psnrDb": 35.82
+        },
+        "author": {
+          "display": [80,80],
+          "file": [80,80],
+          "format": "image/avif",
+          "bytes": 1227,
+          "psnrDb": 36.37
+        },
+        "feed": {
+          "display": [108,156],
+          "file": [128,183],
+          "format": "image/avif",
+          "bytes": 3104,
+          "psnrDb": 35.43
+        },
+        "student": {
+          "display": [140,140],
+          "file": [160,160],
+          "format": "image/avif",
+          "bytes": 2998,
+          "psnrDb": 37.73
+        },
+        "product": {
+          "display": [556,696],
+          "file": [750,938],
+          "format": "image/avif",
+          "bytes": 57157,
+          "psnrDb": 36.06
+        }
+      },
+      "fallbacks": {
+        "optimizerFallback": true,
+        "failedPlaceholder": true,
+        "signedUrlPreserved": true,
+        "transformPreserved": true,
+        "animatedUrlPreserved": true,
+        "keyboardPreview": true
+      },
+      "noScript": true,
+      "series": {
+        "initial": {
+          "helpers": [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+          "lcp": [36,52,32,32,44,32,44,32,52,64,32,36,36,28,44,44,32,32,32,36],
+          "cls": [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+          "heroLcp": [true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true],
+          "downloads": [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+          "originals": [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+          "body": [704483,704483,704483,704483,704483,704483,704483,704483,704483,704483,704483,704483,704483,704483,704483,704483,704483,704483,704483,704483],
+          "transfer": [704783,704783,704783,704783,704783,704783,704783,704783,704783,704783,704783,704783,704783,704783,704783,704783,704783,704783,704783,704783]
+        },
+        "students": {
+          "helpers": [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+          "lcp": [36,52,32,32,44,32,44,32,52,64,32,36,36,28,44,44,32,32,32,36],
+          "cls": [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+          "heroLcp": [true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true],
+          "downloads": [9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,9],
+          "originals": [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+          "body": [762793,762793,762793,762793,762793,762793,762793,762793,762793,762793,762793,762793,762793,762793,762793,762793,762793,762793,762793,762793],
+          "transfer": [765493,765493,765493,765493,765493,765493,765493,765493,765493,765493,765493,765493,765493,765493,765493,765493,765493,765493,765493,765493]
+        },
+        "products": {
+          "helpers": [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+          "lcp": [36,52,32,32,44,32,44,32,52,64,32,36,36,28,44,44,32,32,32,36],
+          "cls": [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+          "heroLcp": [true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true,true],
+          "downloads": [9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,9,9],
+          "originals": [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+          "body": [762793,762793,762793,762793,762793,762793,762793,762793,762793,762793,762793,762793,762793,762793,762793,762793,762793,762793,762793,762793],
+          "transfer": [765493,765493,765493,765493,765493,765493,765493,765493,765493,765493,765493,765493,765493,765493,765493,765493,765493,765493,765493,765493]
+        },
+        "collapsed": {
+          "helpers": [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+          "lcp": [36,36,32,32,36,36,32,32,32,36,32,32,36,32,32,36,36,36,32,32],
+          "cls": [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+          "heroLcp": [false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false],
+          "downloads": [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+          "originals": [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+          "body": [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+          "transfer": [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0]
+        },
+        "expanded": {
+          "helpers": [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+          "lcp": [36,36,32,32,36,36,32,32,32,36,32,32,36,32,32,36,36,36,32,32],
+          "cls": [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+          "heroLcp": [false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false],
+          "firstRowImageMs": [32,40,36,37,35,39,35,39,39,31,37,38,39,35,37,38,37,38,33,31],
+          "downloads": [6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6,6],
+          "originals": [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+          "body": [6282,6282,6282,6282,6282,6282,6282,6282,6282,6282,6282,6282,6282,6282,6282,6282,6282,6282,6282,6282],
+          "transfer": [8082,8082,8082,8082,8082,8082,8082,8082,8082,8082,8082,8082,8082,8082,8082,8082,8082,8082,8082,8082],
+          "firstPriority": ["high","high","high","high","high","high","high","high","high","high","high","high","high","high","high","high","high","high","high","high"]
+        },
+        "scrolled": {
+          "helpers": [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+          "lcp": [36,36,32,32,36,36,32,32,32,36,32,32,36,32,32,36,36,36,32,32],
+          "cls": [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+          "heroLcp": [false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false],
+          "firstRowImageMs": [32,40,36,37,35,39,35,39,39,31,37,38,39,35,37,38,37,38,33,31],
+          "downloads": [15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15,15],
+          "originals": [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+          "body": [15705,15705,15705,15705,15705,15705,15705,15705,15705,15705,15705,15705,15705,15705,15705,15705,15705,15705,15705,15705],
+          "transfer": [20205,20205,20205,20205,20205,20205,20205,20205,20205,20205,20205,20205,20205,20205,20205,20205,20205,20205,20205,20205]
+        },
+        "allRows": {
+          "helpers": [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+          "lcp": [36,36,32,32,36,36,32,32,32,36,32,32,36,32,32,36,36,36,32,32],
+          "cls": [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+          "heroLcp": [false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false],
+          "firstRowImageMs": [32,40,36,37,35,39,35,39,39,31,37,38,39,35,37,38,37,38,33,31],
+          "downloads": [30,30,30,30,30,30,30,30,30,30,30,30,30,30,30,30,30,30,30,30],
+          "originals": [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+          "body": [31410,31410,31410,31410,31410,31410,31410,31410,31410,31410,31410,31410,31410,31410,31410,31410,31410,31410,31410,31410],
+          "transfer": [40410,40410,40410,40410,40410,40410,40410,40410,40410,40410,40410,40410,40410,40410,40410,40410,40410,40410,40410,40410]
+        },
+        "preview": {
+          "helpers": [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+          "lcp": [36,36,32,32,36,36,32,32,32,36,32,32,36,32,32,36,36,36,32,32],
+          "cls": [0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0],
+          "heroLcp": [false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false,false],
+          "firstRowImageMs": [32,40,36,37,35,39,35,39,39,31,37,38,39,35,37,38,37,38,33,31],
+          "downloads": [31,31,31,31,31,31,31,31,31,31,31,31,31,31,31,31,31,31,31,31],
+          "originals": [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+          "body": [545254,545254,545254,545254,545254,545254,545254,545254,545254,545254,545254,545254,545254,545254,545254,545254,545254,545254,545254,545254],
+          "transfer": [554554,554554,554554,554554,554554,554554,554554,554554,554554,554554,554554,554554,554554,554554,554554,554554,554554,554554,554554,554554]
+        }
+      }
+    }
+  },
+  "smoke": {
+    "platform": "darwin-arm64",
+    "build": {
+      "commit": "6909aa17e46b03bb8f52c5123717bfe7c5d7dbd2",
+      "node": "v22.23.5",
+      "next": "16.0.10",
+      "buildMs": 10909,
+      "standaloneKiB": 72636,
+      "archiveBytes": 17202443,
+      "included": []
+    },
+    "database": "PGlite",
+    "chrome": "159.0.8154.58",
+    "fixtureErrors": 0,
+    "valid": [
+      "courses",
+      "courses/00000000-0000-4000-8000-000000000002/chapters",
+      "courses/00000000-0000-4000-8000-000000000002/users",
+      "feeds?category=true",
+      "feeds?limit=1000",
+      "cases/list",
+      "activity/list",
+      "users/search?keyword=S-",
+      "home/config",
+      "home/versions",
+      "progress-20",
+      "progress-100",
+      "progress-10000",
+      "feed-patch-500",
+      "feed-summary",
+      "feed-recent",
+      "feed-move-500",
+      "dashboard-cases/list",
+      "dashboard-activity/list",
+      "dashboard-courses/00000000-0000-4000-8000-000000000002/users",
+      "dashboard-home/versions",
+      "dashboard-cases/list?page=1001",
+      "dashboard-activity/list?published=1&page=13",
+      "dashboard-courses/00000000-0000-4000-8000-000000000002/users?page=501",
+      "dashboard-courses/00000000-0000-4000-8000-000000000002/users?q=王",
+      "dashboard-courses/00000000-0000-4000-8000-000000000002/users?q=00000001",
+      "activity-drag-20",
+      "activity-rank-100",
+      "activity-rank-500"
+    ]
+  }
+}
