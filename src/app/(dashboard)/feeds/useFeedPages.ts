@@ -1,3 +1,4 @@
+import { useDashboardSession } from '@/components/dashboard/DashboardSession';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 // 定义场景分类数据类型
@@ -63,6 +64,7 @@ type Page = {
 type Notify = (toast: {message: string; type: 'success' | 'error'}) => void;
 
 export function useFeedPages(notify: Notify) {
+  const { revision } = useDashboardSession();
   const [categories, setCategories] = useState<FeedsCategory[]>([]);
   const [feeds, setFeeds] = useState<Feed[]>([]);
   const [selectedStyleTags, setSelectedStyleTags] = useState<Record<string, string[]>>({});
@@ -87,17 +89,14 @@ export function useFeedPages(notify: Notify) {
       if (!response.ok || !Array.isArray(body.data)) throw new Error();
       if (!controller.signal.aborted) setCategories(body.data);
     } catch {
-      if (!controller.signal.aborted) notify({ type: 'error', message: '加载场景分类失败' });
+      if (!controller.signal.aborted) {
+        setCategories([]);
+        notify({ type: 'error', message: '加载场景分类失败' });
+      }
     } finally {
       if (!controller.signal.aborted) setLoading(false);
     }
   }, [notify]);
-
-  useEffect(() => {
-    const pending = requests.current;
-    void loadSummary();
-    return () => pending.forEach(controller => controller.abort());
-  }, [loadSummary]);
 
   const loadPage = useCallback(async (id: string, view: SortView, offset = 0, version?: string) => {
     requests.current.get(id)?.abort();
@@ -149,6 +148,12 @@ export function useFeedPages(notify: Notify) {
     }
   }, [loadSummary, loadPage]);
 
+  useEffect(() => {
+    const pending = requests.current;
+    refresh(...views.current.keys());
+    return () => pending.forEach(controller => controller.abort());
+  }, [revision, refresh]);
+
   const saveMove = async (source: Feed, target: Feed, after: boolean) => {
     const id = source.category_id;
     const page = pages[id];
@@ -157,6 +162,7 @@ export function useFeedPages(notify: Notify) {
       notify({ type: 'error', message: '只能在同一分类内拖拽排序' });
       return;
     }
+    const snapshot = requests.current.get(id);
     const rows = feedsByCategory[id];
     const positions = new Map(rows.map((f, index) => [f.id, index]));
     const from = positions.get(source.id);
@@ -185,11 +191,12 @@ export function useFeedPages(notify: Notify) {
       });
       const body = await response.json();
       if (!response.ok || !body.success) throw new Error(body.error || '保存排序失败');
+      if (snapshot !== requests.current.get(id)) return refresh(id);
       setPages(prev => ({ ...prev, [id]: { ...prev[id], version: body.version } }));
       setCategories(prev => prev.map(c => c.id === id ? { ...c, sort_issue: false } : c));
       notify({ type: 'success', message: '已保存手动排序' });
     } catch (error) {
-      applyOrder(rows);
+      if (snapshot === requests.current.get(id)) applyOrder(rows);
       notify({ type: 'error', message: error instanceof Error ? error.message : '保存排序失败' });
       refresh(id);
     } finally {

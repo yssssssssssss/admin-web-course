@@ -1,21 +1,25 @@
 'use client';
 
+import { useDashboardSession } from '@/components/dashboard/DashboardSession';
 import { useCallback, useEffect, useState } from 'react';
 
 export type Pagination = { page: number; pageSize: number; total: number; totalPages: number };
 export type DashboardPage<T> = { data: T[]; pagination: Pagination; version?: string };
 
 export function useDashboardPage<T>(endpoint: string | null, pageSize = 20) {
-  const [request, setRequest] = useState({ endpoint, page: 1, revision: 0 });
+  const { revision } = useDashboardSession();
+  const [request, setRequest] = useState({ endpoint, page: 1, revision });
   const [result, setResult] = useState<{ request: typeof request; body?: DashboardPage<T>; error?: string }>();
-  if (request.endpoint !== endpoint) setRequest({ endpoint, page: 1, revision: 0 });
+  if (request.endpoint !== endpoint || request.revision !== revision) {
+    setRequest({ endpoint, page: request.endpoint === endpoint ? request.page : 1, revision });
+  }
   const current = result?.request === request && request.endpoint === endpoint ? result : undefined;
   const goTo = useCallback((page: number) => {
-    setRequest(prev => ({ endpoint, page, revision: prev.revision + 1 }));
+    setRequest(prev => prev.endpoint === endpoint ? { ...prev, page } : prev);
   }, [endpoint]);
   const reload = useCallback(() => {
-    setRequest(prev => ({ ...prev, page: current?.body?.pagination.page ?? prev.page, revision: prev.revision + 1 }));
-  }, [current?.body?.pagination.page]);
+    setRequest(prev => ({ ...prev, page: prev === request ? current?.body?.pagination.page ?? prev.page : prev.page }));
+  }, [current?.body?.pagination.page, request]);
 
   useEffect(() => {
     if (!endpoint) return;
@@ -37,7 +41,7 @@ export function useDashboardPage<T>(endpoint: string | null, pageSize = 20) {
     return () => controller.abort();
   }, [endpoint, pageSize, request]);
 
-  const replace = (body: DashboardPage<T>) => setResult({ request, body });
+  const replace = (body: DashboardPage<T>) => setResult(prev => prev?.request === request ? { request, body } : prev);
   return {
     rows: current?.body?.data ?? [], pagination: current?.body?.pagination,
     version: current?.body?.version, loading: Boolean(endpoint && !current),

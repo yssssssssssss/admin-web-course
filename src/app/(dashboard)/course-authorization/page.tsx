@@ -1,6 +1,7 @@
 "use client";
 import { LazyImage } from "@/components/LazyImage";
 import { useState, useEffect } from 'react';
+import { useDashboardSession } from '@/components/dashboard/DashboardSession';
 import { useDashboardPage } from '@/hooks/useDashboardPage';
 import { Pager } from '@/components/dashboard/Pager';
 import { CourseSidebar } from './components/CourseSidebar';
@@ -31,7 +32,9 @@ interface Notification {
  * 主要功能：管理客户用户和课程授权关系
  */
 export default function CourseAuthorizationPage() {
-  const [courses, setCourses] = useState<Course[]>([]);
+  const { revision } = useDashboardSession();
+  const [catalog, setCatalog] = useState<{ revision: number; courses: Course[] }>();
+  const courses = catalog?.revision === revision ? catalog.courses : [];
   const [activeTab, setActiveTab] = useState('');
   const [searchKeyword, setSearchKeyword] = useState('');
   const [term, setTerm] = useState('');
@@ -40,7 +43,7 @@ export default function CourseAuthorizationPage() {
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [saving, setSaving] = useState(false);
   const [courseError, setCourseError] = useState('');
-  const endpoint = activeTab ? `/api/courses/${activeTab}/users` : null;
+  const endpoint = catalog?.revision === revision && activeTab ? `/api/courses/${activeTab}/users` : null;
   const { rows, pagination, loading, goTo, error, reload } = useDashboardPage<GrantUser>(
     endpoint ? `${endpoint}?q=${encodeURIComponent(term)}` : null,
   );
@@ -57,12 +60,18 @@ export default function CourseAuthorizationPage() {
         const data = await response.json();
         if (!response.ok || !Array.isArray(data)) throw new Error('课程列表加载失败');
         if (controller.signal.aborted) return;
-        setCourses(data);
-        setActiveTab(data[0]?.course_id ?? '');
+        setCatalog({ revision, courses: data });
+        setCourseError('');
+        setSelectedUser(undefined);
+        setActiveTab(previous => data.some((c: Course) => c.course_id === previous) ? previous : data[0]?.course_id ?? '');
       })
       .catch(() => { if (!controller.signal.aborted) setCourseError('课程列表加载失败'); });
     return () => controller.abort();
-  }, []);
+  }, [revision]);
+
+  if (catalog?.revision !== revision) {
+    return courseError ? <p role="alert">{courseError}</p> : <p>正在加载课程…</p>;
+  }
 
   const handleTabChange = (courseId: string) => {
     if (saving) return;

@@ -100,40 +100,16 @@ export async function GET(request: Request) {
       }
     }
 
-    // 仅在 user_id 与 owner_id 字段都不可用时，才回退到全量扫描
-    if (data.length === 0 && userIdQueryError && ownerIdQueryError) {
-      const scanAll = await supabase
-        .from('courses')
-        .select('*')
-        .order('sort_number', { ascending: true, nullsFirst: false })
-        .order('created_at', { ascending: false })
-        .order('course_id', { ascending: true });
-
-      if (scanAll.error) {
-        console.error('回退全量查询课程失败:', scanAll.error);
-        return NextResponse.json(
-          {
-            error: '查询课程失败',
-            details: scanAll.error.message || '未知错误',
-          },
-          { status: 500 },
-        );
-      }
-
-      data = applyCourseOrdering(
-        (scanAll.data || []).filter(
-          (c: any) => c?.user_id === sessionUser.userId || c?.owner_id === sessionUser.userId
-        ),
-      );
-    }
-
-    // 确保返回的数据格式正确，为前端生成tab buttons做准备
-    const formattedCourses = data.filter(course => !course.app_id || course.app_id === sessionUser.wechatAppId).map((course) => {
-      const rawOwnerId = typeof course?.user_id !== 'undefined' ? course.user_id : course.owner_id;
+    // Match courseAccess even when a legacy owner_id disagrees with user_id.
+    const formattedCourses = data.filter(course =>
+      (course.user_id ?? course.owner_id) === sessionUser.userId &&
+      (!course.app_id || course.app_id === sessionUser.wechatAppId)
+    ).map((course) => {
+      const rawOwnerId = course.user_id ?? course.owner_id;
       const rawOnshow = typeof course?.onshow !== 'undefined' ? course.onshow : course.is_show;
       return {
-        id: course.course_id,
-        course_id: course.course_id,
+        id: course.course_id || course.id,
+        course_id: course.course_id || course.id,
         title: course.title || '未命名课程',
         description: course.description || '',
         created_at: course.created_at,
@@ -146,7 +122,7 @@ export async function GET(request: Request) {
     });
     const orderedCourses = applyCourseOrdering(formattedCourses);
     const result = filterOnshow ? orderedCourses.filter((c) => !!c.onshow) : orderedCourses;
-    return NextResponse.json(result);
+    return NextResponse.json(result, { headers: { 'Cache-Control': 'private, no-store' } });
   } catch (error: any) {
     console.error('服务器错误:', error);
     return NextResponse.json({

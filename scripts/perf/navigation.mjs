@@ -137,7 +137,15 @@ async function checkSwitches(page,base,profile,setAccount,{token,other,otherApp}
   });
   const calls=[];
   page.on('request',r=>{if(r.url().includes('/api/')) calls.push(new URL(r.url()).pathname);});
+  const draft=page.getByPlaceholder('描述',{exact:true});
+  await draft.fill('unsaved edit');
+  await Promise.all([page.waitForResponse(base+'/api/home/config'),page.waitForResponse(base+'/api/home/versions'),focus()]);
+  await page.waitForLoadState('networkidle');
+  assert.equal(await draft.inputValue(),'unsaved edit');
   await page.goto(base+'/course-catalog');
+  await text('Alpha v1 lesson 1').waitFor();
+  await Promise.all([page.waitForResponse(base+'/api/courses/'+course+'/chapters'),
+    page.getByRole('button',{name:'刷新课程'}).click()]);
   await text('Alpha v1 lesson 1').waitFor();
   await select('Beta');
   await text('Beta v1 lesson 1').waitFor();
@@ -180,5 +188,5 @@ async function checkSwitches(page,base,profile,setAccount,{token,other,otherApp}
   await focus();
   await page.waitForURL(base+'/login');
   await setAccount(token);
-  return {noStaleChapters:true,scopeCoalesced:true,changedOwner:true,changedAccount:true,changedApp:true,logout:true};
+  return {draftRetained:true,manualRefresh:true,noStaleChapters:true,scopeCoalesced:true,changedOwner:true,changedAccount:true,changedApp:true,logout:true};
 }

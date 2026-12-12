@@ -207,7 +207,9 @@ export function HomeConfigClient() {
   const [uploading, setUploading] = useState<UploadTarget | null>(null);
   const uploadTargetRef = useRef<UploadTarget | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const { userId } = useDashboardSession();
+  const { userId, revision } = useDashboardSession();
+  const saved = useRef<HomeConfig | null>(null);
+  const [latestVersion, setLatestVersion] = useState<HomeConfig["versionId"]>();
   const [initialized, setInitialized] = useState(false);
   type ConfigVersion = { id: string; created_at: string; note?: string | null };
   const [preview, setPreview] = useState<HomeConfig | null>(null);
@@ -237,7 +239,8 @@ export function HomeConfigClient() {
     const controller = new AbortController();
 
     const fetchAll = async () => {
-      setLoading(true);
+      const previous = saved.current;
+      setPreview(null);
       try {
         const [cfgRes, verRes] = await Promise.all([
           fetch("/api/home/config", { cache: "no-store", signal: controller.signal })
@@ -245,17 +248,22 @@ export function HomeConfigClient() {
           fetch("/api/home/versions", { cache: "no-store", signal: controller.signal })
             .then(async r => { if (!r.ok) throw new Error("历史版本加载失败，请刷新重试"); return r.json(); }),
         ]);
-        if (controller.signal.aborted) return;
+        if (controller.signal.aborted || previous !== saved.current) return;
         const normalized = ensureDefaults({
           ...defaultHomeConfig,
           ...(cfgRes?.data || {}),
         } as HomeConfig);
         normalized.curators.buttons = normalizeCurators(normalized.curators?.buttons || []);
-        setConfig(normalized);
+        // Keep unsaved edits and their expectedVersion across a focus refresh.
+        saved.current = normalized;
+        setLatestVersion(normalized.versionId);
+        setConfig(current => !previous || current === previous ? normalized : current);
+        setError(null);
         setInitialized(true);
         setVersions(Array.isArray(verRes?.data) ? verRes.data : []);
       } catch (err) {
         if (!controller.signal.aborted) {
+          setVersions([]);
           setError(err instanceof Error ? err.message : "加载失败");
         }
       } finally {
@@ -269,7 +277,7 @@ export function HomeConfigClient() {
     return () => {
       controller.abort();
     };
-  }, []);
+  }, [revision]);
 
   useEffect(() => {
     if (!userId) return;
@@ -314,7 +322,7 @@ export function HomeConfigClient() {
     return () => {
       controller.abort();
     };
-  }, [userId]);
+  }, [userId, revision]);
 
   useEffect(() => {
     const maxIndex = Math.max(0, config.photoWall.slides.length - 1);
@@ -543,9 +551,14 @@ export function HomeConfigClient() {
         if (action === "apply") {
           const next = ensureDefaults(result.data);
           next.curators.buttons = normalizeCurators(next.curators.buttons);
+          saved.current = next;
+          setLatestVersion(next.versionId);
           setConfig(next);
         } else if (action !== "delete") {
-          setConfig(prev => ({ ...prev, versionId: result.versionId }));
+          const next = { ...config, versionId: result.versionId };
+          saved.current = next;
+          setLatestVersion(next.versionId);
+          setConfig(prev => prev === config ? next : { ...prev, versionId: result.versionId });
           if (action === "create") setVersionNote("");
           setSaveSuccessVisible(true);
         }
@@ -694,6 +707,9 @@ export function HomeConfigClient() {
             </button>
           </div>
         </div>
+      )}
+      {config.versionId !== latestVersion && (
+        <p role="alert">首页已有新版本。已保留本地草稿，请复制未保存的修改后刷新页面。</p>
       )}
       {error && (
         <div className="rounded-xl border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm text-red-100">
