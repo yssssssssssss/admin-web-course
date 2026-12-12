@@ -1,17 +1,9 @@
 "use client";
-import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
-import { useRouter } from 'next/navigation';
+import { useState, useEffect, useCallback, useRef } from 'react';
+import { useFeedPages, parseStyleTagsFromValue, type Feed, type FeedsCategory } from './useFeedPages';
 import { ToastNotification } from '@/components/ToastNotification';
 import CustomSelect from '@/components/CustomSelect';
 import { LazyImage } from '@/components/LazyImage';
-
-// 定义场景分类数据类型
-interface FeedsCategory {
-  id: string;
-  feed_name: string;
-  sort_number: number;
-  scene_status: boolean;
-}
 
 // 定义人物风格标签类型
 interface CharacterStyleTag {
@@ -19,34 +11,6 @@ interface CharacterStyleTag {
   name: string;
   color: string;
 }
-
-// 定义feed数据类型
-interface Feed {
-  id: string;
-  img_url: string | null;
-  feed_title: string | null;
-  feed_itme: string | null;
-  category_id: string;
-  character_style: string | null;
-  status: boolean;
-  sort_number: number | null;
-  img_source: string | null;
-  prompt_top?: string | null;
-  prompt_top1?: string | null;
-  prompt_top2?: string | null;
-  prompt_bottom?: string | null;
-  prompt_shoes?: string | null;
-  prompt_accessories?: string | null;
-  prompt_scene?: string | null;
-  suitable_scenes?: string[] | null;
-  suitable_seasons?: string[] | null;
-  ai_analyzed_at?: string | null;
-  feeds_category?: { feed_name: string };
-}
-
-
-
-
 
 // 人物风格标签数据
 const characterStyleTags: CharacterStyleTag[] = [
@@ -68,38 +32,6 @@ const sceneOptions = [
   '商务酒会、社交宴会',
   '周末漫步、城市微度假、朋友休闲小聚',
 ] as const;
-
-const parseStyleTagsFromValue = (value: string | null | undefined): string[] => {
-  if (!value) return [];
-  try {
-    const parsed = JSON.parse(value);
-    if (Array.isArray(parsed)) {
-      return parsed
-        .map((item) => (typeof item === 'string' ? item.trim() : ''))
-        .filter(Boolean);
-    }
-  } catch {
-    // ignore parse errors and fallback to plain text style value
-  }
-  const text = value.trim();
-  return text ? [text] : [];
-};
-
-const getAnalyzedTime = (feed: Feed): number => {
-  if (!feed.ai_analyzed_at) return 0;
-  const time = Date.parse(feed.ai_analyzed_at);
-  return Number.isNaN(time) ? 0 : time;
-};
-
-const compareFeedsByAnalysisTime = (a: Feed, b: Feed): number => {
-  const analyzedDiff = getAnalyzedTime(b) - getAnalyzedTime(a);
-  if (analyzedDiff !== 0) return analyzedDiff;
-
-  const sortDiff = (a.sort_number ?? Number.MAX_SAFE_INTEGER) - (b.sort_number ?? Number.MAX_SAFE_INTEGER);
-  if (sortDiff !== 0) return sortDiff;
-
-  return a.id.localeCompare(b.id);
-};
 
 // 开关组件
 const Switch = ({ checked, onChange }: { checked: boolean; onChange: (checked: boolean) => void }) => {
@@ -126,7 +58,6 @@ interface UploadTask {
   progress: number;
   error?: string;
   retryCount: number;
-  sortNumber?: number; // 分配的sort_number，可选属性
 }
 
 // 定义图片上传相关类型
@@ -142,25 +73,13 @@ interface UploadResult {
   error?: string;
 }
 
-// 定义拖拽配置参数
-const DRAG_CONFIG = {
-  maxConcurrentUpdates: 5,
-  dragTimeout: 3000,
-  rollbackDelay: 500,
-  batchSize: 20,
-  debounceTime: 100
-};
-
 export default function FeedsPage() {
-  // 路由相关
-  const router = useRouter();
-  
-  // 状态管理
-  const [feeds, setFeeds] = useState<Feed[]>([]);
-  const [categories, setCategories] = useState<FeedsCategory[]>([]);
-  const [loading, setLoading] = useState(false);
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
-  const [sortIssuesByCategory, setSortIssuesByCategory] = useState<Record<string, { hasDuplicates: boolean; hasInvalid: boolean }>>({});
+  const {
+    feeds, setFeeds, categories, setCategories, loading, pages, loadPage, refresh, feedsByCategory,
+    selectedStyleTags, setSelectedStyleTags, saveMove, isReordering, handleToggleCategory,
+  } = useFeedPages(setToast);
+  const promptRequest = useRef<AbortController | null>(null);
   const [isFixingSortNumbers, setIsFixingSortNumbers] = useState(false);
   
   // 模态框状态
@@ -187,9 +106,7 @@ export default function FeedsPage() {
   const [editingFeedField, setEditingFeedField] = useState<'title' | 'item' | 'source' | null>(null);
   const [editingValue, setEditingValue] = useState<string>('');
   
-  // 人物风格标签选择状态
-  const [selectedStyleTags, setSelectedStyleTags] = useState<{ [feedId: string]: string[] }>({});
-  
+
   // 模态窗状态管理
   const [showStyleModal, setShowStyleModal] = useState(false);
   const [currentFeedForStyle, setCurrentFeedForStyle] = useState<Feed | null>(null);
@@ -227,9 +144,13 @@ export default function FeedsPage() {
   const batchRunningRef = useRef(0);
   const batchPausedRef = useRef(false);
   const batchActiveRef = useRef(false);
-  
-  // 分类展开状态
-  const [expandedCategories, setExpandedCategories] = useState<{ [key: string]: boolean }>({});
+  const batchRun = useRef(0);
+  const [selectingTargets, setSelectingTargets] = useState(false);
+  useEffect(() => () => {
+    batchRun.current++;
+    batchActiveRef.current = false;
+    promptRequest.current?.abort();
+  }, []);
   
   // 图片预览状态
   const [showImagePreview, setShowImagePreview] = useState(false);
@@ -237,162 +158,9 @@ export default function FeedsPage() {
   
   // 拖拽状态管理
   const [draggedItem, setDraggedItem] = useState<Feed | null>(null);
-  const [isReordering, setIsReordering] = useState(false);
   const [dragOverItem, setDragOverItem] = useState<Feed | null>(null);
   const [dragOverPosition, setDragOverPosition] = useState<'before' | 'after' | null>(null);
-  const [dragTimeoutId, setDragTimeoutId] = useState<NodeJS.Timeout | null>(null);
-  
-  // 预加载图片
-  const preloadImages = useCallback((images: string[]) => {
-    if ('requestIdleCallback' in window) {
-      requestIdleCallback(() => {
-        images.forEach(src => {
-          if (src) {
-            const img = new Image();
-            img.src = src;
-          }
-        });
-      });
-    } else {
-      // 降级处理：使用setTimeout
-      setTimeout(() => {
-        images.forEach(src => {
-          if (src) {
-            const img = new Image();
-            img.src = src;
-          }
-        });
-      }, 100);
-    }
-  }, []);
-  
-  // 处理分类展开/折叠
-  const handleToggleCategory = (categoryId: string, isExpanded: boolean) => {
-    setExpandedCategories(prev => ({
-      ...prev,
-      [categoryId]: !isExpanded
-    }));
-
-    // 当分类展开时，预加载该分类下的图片
-    if (!isExpanded) {
-      const categoryFeeds = feedsByCategory[categoryId] || [];
-      const imagesToPreload = categoryFeeds
-        .slice(0, 20) // 预加载前20张图片
-        .map(feed => feed.img_url)
-        .filter((src): src is string => src !== null && src !== undefined);
-      
-      preloadImages(imagesToPreload);
-    }
-  };
-  
-  // 获取数据
-  const fetchData = useCallback(async () => {
-    setLoading(true);
-    try {
-      // 获取场景分类
-      const categoriesResponse = await fetch('/api/feeds?category=true');
-      
-      // 检查响应状态
-      if (!categoriesResponse.ok) {
-        throw new Error(`获取场景分类失败: ${categoriesResponse.status}`);
-      }
-      
-      const categoriesData = await categoriesResponse.json();
-      
-      // 验证数据格式
-      if (Array.isArray(categoriesData.data)) {
-        setCategories(categoriesData.data);
-      } else {
-        throw new Error('获取场景分类数据格式错误');
-      }
-      
-      // 获取feed列表，添加足够大的limit参数，确保获取所有记录
-      const feedsResponse = await fetch('/api/feeds?limit=1000');
-      
-      // 检查响应状态
-      if (!feedsResponse.ok) {
-        throw new Error(`获取feed列表失败: ${feedsResponse.status}`);
-      }
-      
-      const feedsData = await feedsResponse.json();
-      
-      // 验证数据格式
-      if (Array.isArray(feedsData.data)) {
-        setFeeds(feedsData.data);
-        
-        // 初始化标签选择状态
-        const initialSelectedTags: { [feedId: string]: string[] } = {};
-        feedsData.data.forEach((feed: Feed) => {
-          initialSelectedTags[feed.id] = parseStyleTagsFromValue(feed.character_style);
-        });
-        setSelectedStyleTags(initialSelectedTags);
-        
-        // 内联排序号检测逻辑：重复值 + 非法值（null/<=0/非整数），避免循环依赖
-        const duplicateCounts: Record<string, Record<number, number>> = {};
-        const invalidByCategory: Record<string, boolean> = {};
-        
-        // 初始化计数对象
-        categoriesData.data.forEach((category: FeedsCategory) => {
-          duplicateCounts[category.id] = {};
-          invalidByCategory[category.id] = false;
-        });
-        
-        // 统计每个分类下的sort_number出现次数
-        feedsData.data.forEach((feed: Feed) => {
-          const categoryId = feed.category_id;
-          const sortNumberRaw = (feed as any)?.sort_number;
-          
-          if (!duplicateCounts[categoryId]) {
-            duplicateCounts[categoryId] = {};
-            invalidByCategory[categoryId] = false;
-          }
-
-          const n = typeof sortNumberRaw === 'number' ? sortNumberRaw : Number(sortNumberRaw);
-          if (!Number.isInteger(n) || n <= 0) {
-            invalidByCategory[categoryId] = true;
-            return;
-          }
-
-          duplicateCounts[categoryId][n] = (duplicateCounts[categoryId][n] || 0) + 1;
-        });
-        
-        // 检查是否有重复值
-        let hasIssues = false;
-        const nextIssuesByCategory: Record<string, { hasDuplicates: boolean; hasInvalid: boolean }> = {};
-        for (const categoryId in duplicateCounts) {
-          let catHasDup = false;
-          for (const sortNumber in duplicateCounts[categoryId]) {
-            if (duplicateCounts[categoryId][sortNumber] > 1) {
-              hasIssues = true;
-              catHasDup = true;
-              console.warn(`分类 ${categoryId} 中发现重复的sort_number: ${sortNumber}`);
-            }
-          }
-          const catHasInvalid = !!invalidByCategory[categoryId];
-          if (catHasInvalid) hasIssues = true;
-          nextIssuesByCategory[categoryId] = { hasDuplicates: catHasDup, hasInvalid: catHasInvalid };
-        }
-
-        setSortIssuesByCategory(nextIssuesByCategory);
-        
-        if (hasIssues) {
-          setToast({ 
-            message: '检测到异常的排序号（重复/缺失），建议修复', 
-            type: 'error' 
-          });
-        }
-      } else {
-        throw new Error('获取feed列表数据格式错误');
-      }
-    } catch (error: any) {
-      console.error('获取数据失败:', error);
-      setToast({ message: `获取数据失败: ${error.message}`, type: 'error' });
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  const handleFixSortNumbers = useCallback(async (categoryId?: string) => {
+  const handleFixSortNumbers = useCallback(async (categoryId: string) => {
     if (isFixingSortNumbers) return;
     setIsFixingSortNumbers(true);
     try {
@@ -406,26 +174,25 @@ export default function FeedsPage() {
         throw new Error(data?.error || `修复失败: ${resp.status}`);
       }
       setToast({ message: '排序号已修复', type: 'success' });
-      await fetchData();
+      refresh(categoryId);
     } catch (e: any) {
       setToast({ message: `修复排序号失败: ${e?.message || '未知错误'}`, type: 'error' });
     } finally {
       setIsFixingSortNumbers(false);
     }
-  }, [fetchData, isFixingSortNumbers]);
+  }, [refresh, isFixingSortNumbers]);
 
-  // 初始加载数据
-  useEffect(() => {
-    fetchData();
-  }, [fetchData]);
-  
   // ESC键关闭模态窗
   useEffect(() => {
     const handleEscKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
       if (showStyleModal) setShowStyleModal(false);
       if (showPromptModal) setShowPromptModal(false);
-      if (showBatchAnalyzeModal) setShowBatchAnalyzeModal(false);
+      if (showBatchAnalyzeModal) {
+        batchActiveRef.current = false;
+        batchRun.current++;
+        setShowBatchAnalyzeModal(false);
+      }
     };
     
     // 添加事件监听器
@@ -436,37 +203,6 @@ export default function FeedsPage() {
       window.removeEventListener('keydown', handleEscKey);
     };
   }, [showStyleModal, showPromptModal, showBatchAnalyzeModal]);
-  
-  // 分组feed数据
-  const feedsByCategory = useMemo(() => {
-    const grouped: Record<string, Feed[]> = {};
-    
-    // 初始化分组
-    categories.forEach(category => {
-      grouped[category.id] = [];
-    });
-    
-    // 分配feed到对应分类
-    feeds.forEach(feed => {
-      if (feed.category_id) {
-        // 如果分类不存在，创建一个新的分类组
-        if (!grouped[feed.category_id]) {
-          grouped[feed.category_id] = [];
-        }
-        grouped[feed.category_id].push(feed);
-      } else {
-        // 处理没有分类ID的feed
-        console.warn('Feed没有分类ID:', feed.id);
-      }
-    });
-    
-    // 排序：每个分类内按 AI 分析时间从新到旧展示，未分析的记录稳定排在后面。
-    Object.keys(grouped).forEach(categoryId => {
-      grouped[categoryId].sort(compareFeedsByAnalysisTime);
-    });
-    
-    return grouped;
-  }, [feeds, categories]);
   
   // 添加场景分类
   const handleAddCategory = async () => {
@@ -484,7 +220,7 @@ export default function FeedsPage() {
       
       const data = await response.json();
       if (data.data) {
-        setCategories(prev => [...prev, data.data]);
+        setCategories(prev => [...prev, { ...data.data, total: 0, sort_issue: false }]);
         setShowAddCategoryModal(false);
         setNewCategoryName('');
         setToast({ message: '场景分类添加成功', type: 'success' });
@@ -516,7 +252,7 @@ export default function FeedsPage() {
       const data = await response.json();
       if (data.data) {
         setCategories(prev => prev.map(cat => 
-          cat.id === editingCategory.id ? data.data : cat
+          cat.id === editingCategory.id ? { ...cat, ...data.data } : cat
         ));
         setShowEditCategoryModal(false);
         setEditingCategory(null);
@@ -539,7 +275,7 @@ export default function FeedsPage() {
         });
         
         const data = await response.json();
-        if (data.data?.success) {
+        if (data.success) {
           setCategories(prev => prev.filter(cat => cat.id !== category.id));
           setFeeds(prev => prev.filter(feed => feed.category_id !== category.id));
           setToast({ message: '场景分类删除成功', type: 'success' });
@@ -584,7 +320,7 @@ export default function FeedsPage() {
       } else {
         // API调用成功，使用返回的数据更新本地状态
         setCategories(prev => prev.map(cat => 
-          cat.id === category.id ? data.data : cat
+          cat.id === category.id ? { ...cat, ...data.data } : cat
         ));
         setToast({ message: '状态更新成功', type: 'success' });
       }
@@ -691,18 +427,8 @@ export default function FeedsPage() {
           setUploadProgress(prev => ({ ...prev, [task.id]: progress }));
         });
         
-        // 创建feed，使用任务自带的categoryId和分配的sort_number
-        const feedData = {
-          img_url: url,
-          feed_title: null,
-          feed_itme: null,
-          category_id: task.categoryId,
-          character_style: null,
-          status: true,
-          img_source: null,
-          sort_number: task.sortNumber // 传递分配的sort_number，如果未提供，后端会自动生成
-        };
-        
+        const feedData = { action: 'append', img_url: url, category_id: task.categoryId };
+
         const response = await fetch('/api/feeds', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -780,10 +506,6 @@ export default function FeedsPage() {
               });
             }
             
-            // 如果有文件上传成功，刷新数据
-            if (successfulTasks.length > 0) {
-              fetchData(); // 重新获取数据
-            }
           }
           return;
         }
@@ -857,7 +579,7 @@ export default function FeedsPage() {
       const timer = setTimeout(() => {
         // 如果有成功上传的任务，刷新数据
         if (hasSuccessfulTasks) {
-          fetchData(); // 重新获取数据，更新页面
+          refresh(...uploadTasks.filter(t => t.status === 'success').map(t => t.categoryId));
         }
         
         // 关闭模态框并重置状态
@@ -868,7 +590,7 @@ export default function FeedsPage() {
       
       return () => clearTimeout(timer);
     }
-  }, [uploadTasks, showUploadModal, fetchData]);
+  }, [uploadTasks, showUploadModal, refresh]);
 
   // 主上传处理函数
   const handleUpload = async () => {
@@ -900,21 +622,13 @@ export default function FeedsPage() {
         }
       }
       
-      // 直接基于当前内存数据计算最大序号，避免额外两次网络请求
-      const maxSortNumber = feeds.reduce((max, feed) => {
-        if (feed.category_id !== selectedCategoryId) return max;
-        return Math.max(max, feed.sort_number || 0);
-      }, 0);
-      
-      // 创建上传任务，传入当前分类ID和分配的sort_number
-      const tasks = validFiles.map((file, index) => ({
+      const tasks = validFiles.map(file => ({
         id: `${file.name}-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
         file,
         categoryId: selectedCategoryId,
         status: 'pending' as UploadStatus,
         progress: 0,
         retryCount: 0,
-        sortNumber: maxSortNumber + index + 1 // 为每个文件分配递增的sort_number
       }));
       setUploadTasks(tasks);
       
@@ -938,199 +652,41 @@ export default function FeedsPage() {
     }
   };
   
-  // 拖拽开始事件处理
-  const handleFeedDragStart = (e: React.DragEvent, feed: Feed) => {
-    // 设置拖拽数据
-    e.dataTransfer.setData('application/json', JSON.stringify({ type: 'feed', data: feed }));
-    e.dataTransfer.effectAllowed = 'move';
-    
-    // 更新拖拽状态
-    setDraggedItem(feed);
-    
-    // 设置拖拽超时
-    const timeout = setTimeout(() => {
-      setDraggedItem(null);
-      setDragOverItem(null);
-      setDragOverPosition(null);
-    }, DRAG_CONFIG.dragTimeout);
-    setDragTimeoutId(timeout);
-  };
-  
-  // 拖拽经过事件处理
-  const handleFeedDragOver = (e: React.DragEvent) => {
-    e.preventDefault();
-    e.dataTransfer.dropEffect = 'move';
-  };
-  
-  // 拖拽进入事件处理
-  const handleFeedDragEnter = (e: React.DragEvent, feed: Feed) => {
-    e.preventDefault();
-    
-    // 计算拖拽位置
-    const rect = e.currentTarget.getBoundingClientRect();
-    const y = e.clientY - rect.top;
-    const position = y < rect.height / 2 ? 'before' : 'after';
-    
-    setDragOverItem(feed);
-    setDragOverPosition(position);
-  };
-  
-  // 拖拽离开事件处理
-  const handleFeedDragLeave = (e: React.DragEvent) => {
-    e.preventDefault();
-    setDragOverItem(null);
-    setDragOverPosition(null);
-  };
-  
-  // 拖拽结束事件处理
   const handleFeedDragEnd = () => {
-    // 清除拖拽超时
-    if (dragTimeoutId) {
-      clearTimeout(dragTimeoutId);
-      setDragTimeoutId(null);
-    }
-    
-    // 重置拖拽状态
     setDraggedItem(null);
     setDragOverItem(null);
     setDragOverPosition(null);
   };
-  
-  // 拖拽放置事件处理
-  const handleFeedDrop = async (e: React.DragEvent, targetFeed: Feed) => {
-    e.preventDefault();
-    
-    // 清除拖拽超时
-    if (dragTimeoutId) {
-      clearTimeout(dragTimeoutId);
-      setDragTimeoutId(null);
-    }
-    
-    // 验证拖拽状态
-    if (!draggedItem) {
+
+  const handleFeedDragStart = (event: React.DragEvent, feed: Feed) => {
+    if (pages[feed.category_id]?.view !== 'manual' || isReordering) {
+      event.preventDefault();
       return;
     }
-    
-    // 检查是否拖拽到自身
-    if (draggedItem.id === targetFeed.id) {
-      // 重置拖拽状态
-      setDraggedItem(null);
-      setDragOverItem(null);
-      setDragOverPosition(null);
-      return;
-    }
-    
-    // 检查是否在同一分类内拖拽
-    if (draggedItem.category_id !== targetFeed.category_id) {
-      setToast({ message: '只能在同一分类内拖拽排序', type: 'error' });
-      // 重置拖拽状态
-      setDraggedItem(null);
-      setDragOverItem(null);
-      setDragOverPosition(null);
-      return;
-    }
-    
-    // 开始重新排序
-    setIsReordering(true);
-    
-    // 保存原始状态，用于回滚
-    const originalFeeds = [...feeds];
-    
-    try {
-      // 获取同一分类的所有feed
-      const categoryId = draggedItem.category_id;
-      const categoryFeeds = feeds
-        .filter(feed => feed.category_id === categoryId)
-        .sort(compareFeedsByAnalysisTime);
-      
-      // 计算新的排序
-      const draggedIndex = categoryFeeds.findIndex(feed => feed.id === draggedItem.id);
-      const targetIndex = categoryFeeds.findIndex(feed => feed.id === targetFeed.id);
-      
-      if (draggedIndex === -1 || targetIndex === -1) {
-        throw new Error('无法找到拖拽或目标项');
-      }
-      
-      // 创建新的feed数组
-      const updatedCategoryFeeds = [...categoryFeeds];
-      const [removedFeed] = updatedCategoryFeeds.splice(draggedIndex, 1);
-      
-      // 根据拖拽位置插入
-      const insertIndex = dragOverPosition === 'before' ? targetIndex : targetIndex + 1;
-      updatedCategoryFeeds.splice(insertIndex, 0, removedFeed);
-      
-      // 重新计算sort_number - 对整个分类的feed重新计算连续序号
-      const feedsToUpdate = updatedCategoryFeeds.map((feed, index) => ({
-        ...feed,
-        sort_number: index + 1
-      }));
-      
-      // 验证重新计算的序号是否唯一且连续
-      const sortNumbers = feedsToUpdate.map(feed => feed.sort_number);
-      const uniqueSortNumbers = new Set(sortNumbers);
-      const isUnique = uniqueSortNumbers.size === sortNumbers.length;
-      const isContinuous = sortNumbers.every((num, index) => num === index + 1);
-      
-      if (!isUnique || !isContinuous) {
-        console.error('序号计算错误：', { isUnique, isContinuous, sortNumbers });
-        throw new Error('序号计算错误，生成了重复或不连续的序号');
-      }
-      
-      // 更新本地状态（乐观更新）
-      const updatedFeeds = feeds.map(feed => {
-        if (feed.category_id === categoryId) {
-          const updatedFeed = feedsToUpdate.find(f => f.id === feed.id);
-          return updatedFeed || feed;
-        }
-        return feed;
-      });
-      
-      setFeeds(updatedFeeds);
-      
-      // 仅提交序号发生变化的记录，减少无效写入
-      const changedFeeds = feedsToUpdate.filter((feed) => {
-        const original = categoryFeeds.find((f) => f.id === feed.id);
-        return !original || (original.sort_number || 0) !== (feed.sort_number || 0);
-      });
-
-      if (changedFeeds.length === 0) {
-        setToast({ message: '排序无需更新', type: 'success' });
-        return;
-      }
-
-      // 批量更新排序，降低网络往返与服务端压力
-      const response = await fetch('/api/feeds', {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          updates: changedFeeds.map((feed) => ({
-            id: feed.id,
-            sort_number: feed.sort_number
-          }))
-        })
-      });
-
-      if (!response.ok) {
-        throw new Error('更新排序失败');
-      }
-      
-      setToast({ message: '排序更新成功', type: 'success' });
-    } catch (error) {
-      console.error('拖拽排序失败:', error);
-      
-      // 回滚到原始状态
-      setFeeds(originalFeeds);
-      
-      setToast({ message: `排序更新失败: ${error instanceof Error ? error.message : '未知错误'}`, type: 'error' });
-    } finally {
-      setIsReordering(false);
-      // 重置拖拽状态
-      setDraggedItem(null);
-      setDragOverItem(null);
-      setDragOverPosition(null);
-    }
+    event.dataTransfer.setData('text/plain', feed.id);
+    event.dataTransfer.effectAllowed = 'move';
+    setDraggedItem(feed);
   };
-  
+
+  const dropAfter = (event: React.DragEvent) => {
+    const area = event.currentTarget.getBoundingClientRect();
+    return event.clientY >= area.top + area.height / 2;
+  };
+
+  const handleFeedDragOver = (event: React.DragEvent, feed: Feed) => {
+    if (!draggedItem || draggedItem.category_id !== feed.category_id) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'move';
+    setDragOverItem(feed);
+    setDragOverPosition(dropAfter(event) ? 'after' : 'before');
+  };
+
+  const handleFeedDrop = (event: React.DragEvent, target: Feed) => {
+    event.preventDefault();
+    handleFeedDragEnd();
+    if (draggedItem) void saveMove(draggedItem, target, dropAfter(event));
+  };
+
   // 双击编辑处理
   const handleDoubleClick = (feed: Feed, field: 'title' | 'item' | 'source') => {
     setEditingFeedId(feed.id);
@@ -1221,6 +777,7 @@ export default function FeedsPage() {
       const data = await response.json();
       if (data.success) {
         setFeeds(prev => prev.filter(f => f.id !== feed.id));
+        refresh(feed.category_id);
         setToast({ message: 'Feed删除成功', type: 'success' });
       } else {
         throw new Error(data.error || '删除失败');
@@ -1239,7 +796,7 @@ export default function FeedsPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           id: feed.id,
-          category_id: newCategoryId
+          action: 'transfer', category_id: newCategoryId
         })
       });
       
@@ -1248,7 +805,7 @@ export default function FeedsPage() {
         setFeeds(prev => prev.map(f => 
           f.id === feed.id ? data.data as Feed : f
         ));
-        fetchData(); // 重新获取数据以更新分组
+        refresh(feed.category_id, newCategoryId);
         setToast({ message: '场景分类更新成功', type: 'success' });
       } else {
         throw new Error(data.error || '场景分类更新失败');
@@ -1301,11 +858,27 @@ export default function FeedsPage() {
     } catch (error: any) {
       setToast({ message: `更新人物风格失败: ${error.message}`, type: 'error' });
       // 恢复之前的状态
-      fetchData();
+      refresh(feed.category_id);
     }
   };
 
-  const openPromptModal = (feed: Feed) => {
+  const openPromptModal = async (row: Feed) => {
+    promptRequest.current?.abort();
+    const controller = new AbortController();
+    promptRequest.current = controller;
+    let feed: Feed;
+    try {
+      const response = await fetch(`/api/feeds?view=detail&categoryId=${row.category_id}&id=${row.id}`, {
+        signal: controller.signal, cache: 'no-store',
+      });
+      const body = await response.json();
+      if (!response.ok || !body.data) throw new Error(body.error || '加载提示词失败');
+      if (controller.signal.aborted) return;
+      feed = body.data;
+    } catch (error) {
+      if (!controller.signal.aborted) setToast({ message: error instanceof Error ? error.message : '加载提示词失败', type: 'error' });
+      return;
+    }
     setCurrentFeedForPrompt(feed);
     setPromptDraft({
       prompt_top: feed.prompt_top || '',
@@ -1383,6 +956,7 @@ export default function FeedsPage() {
       });
       setSceneDraft(Array.isArray(updated.suitable_scenes) ? updated.suitable_scenes.filter(Boolean) : []);
       setSeasonDraft(Array.isArray(updated.suitable_seasons) ? updated.suitable_seasons.filter(Boolean) : []);
+      if (pages[updated.category_id]?.view === 'recent') refresh(updated.category_id);
       setToast({ message: '分析完成', type: 'success' });
     } catch (error: any) {
       setToast({ message: `分析失败: ${error.message}`, type: 'error' });
@@ -1393,7 +967,7 @@ export default function FeedsPage() {
 
   const isFeedAnalyzed = (feed: Feed) =>
     Boolean(
-      feed.ai_analyzed_at ||
+      feed.is_analyzed || feed.ai_analyzed_at ||
         feed.prompt_top ||
         feed.prompt_top1 ||
         feed.prompt_top2 ||
@@ -1404,6 +978,8 @@ export default function FeedsPage() {
     );
 
   const openBatchAnalyzeModal = (category: FeedsCategory) => {
+    batchRun.current++;
+    setSelectingTargets(false);
     setBatchCategory(category);
     setBatchForce(false);
     setBatchStarted(false);
@@ -1422,18 +998,20 @@ export default function FeedsPage() {
     setShowBatchAnalyzeModal(true);
   };
 
-  const analyzeOneFeed = async (feedId: string, force: boolean) => {
+  const analyzeOneFeed = async (feedId: string, force: boolean, batchCategory: string) => {
     const resp = await fetch('/api/feeds/analyze', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ feedId, force }),
+      body: JSON.stringify({ feedId, force, batchCategory }),
     });
     const data = await resp.json();
     if (!data?.data) throw new Error(data?.error || `分析失败: HTTP ${resp.status}`);
     return data.data as Feed;
   };
 
-  const pumpBatchQueue = useCallback(() => {
+  const pumpBatchQueue = () => {
+    if (!batchCategory) return;
+    const run = batchRun.current;
     if (!batchActiveRef.current) return;
     if (batchPausedRef.current) return;
 
@@ -1444,7 +1022,8 @@ export default function FeedsPage() {
 
       void (async () => {
         try {
-          const updated = await analyzeOneFeed(id, batchForce);
+          const updated = await analyzeOneFeed(id, batchForce, batchCategory.id);
+          if (run !== batchRun.current) return;
           setFeeds((prev) => prev.map((f) => (f.id === updated.id ? updated : f)));
           setSelectedStyleTags((prev) => ({
             ...prev,
@@ -1452,46 +1031,52 @@ export default function FeedsPage() {
           }));
           setBatchSuccess((v) => v + 1);
         } catch (e: any) {
+          if (run !== batchRun.current) return;
           const message = e?.message ? String(e.message) : '未知错误';
           setBatchFailed((prev) => [...prev, { id, error: message }]);
         } finally {
-          batchRunningRef.current -= 1;
-          setBatchRunning((v) => Math.max(0, v - 1));
-          setBatchDone((v) => v + 1);
-
-          if (batchActiveRef.current && !batchPausedRef.current) {
-            pumpBatchQueue();
+          if (run === batchRun.current) {
+            batchRunningRef.current -= 1;
+            setBatchRunning(v => Math.max(0, v - 1));
+            setBatchDone(v => v + 1);
+            if (!batchRunningRef.current && !batchQueueRef.current.length) {
+              batchActiveRef.current = false;
+              refresh(batchCategory.id);
+            } else if (batchActiveRef.current && !batchPausedRef.current) {
+              pumpBatchQueue();
+            }
           }
         }
       })();
     }
-  }, [batchForce, batchConcurrency]);
+  };
 
-  const startBatchAnalyze = () => {
-    if (!batchCategory) return;
-
-    const currentCategoryFeeds = feeds.filter((f) => f.category_id === batchCategory.id);
-    const targets = currentCategoryFeeds.filter((f) => !isFeedAnalyzed(f)).map((f) => f.id);
-
-    if (targets.length === 0) {
-      setToast({ message: '当前分类下没有需要分析的图片', type: 'success' });
-      return;
+  const queueTargets = async (retry: boolean) => {
+    if (!batchCategory || selectingTargets || (!retry && batchActiveRef.current)) return;
+    const run = batchRun.current;
+    setSelectingTargets(true);
+    try {
+      const response = await fetch(`/api/feeds?view=targets&categoryId=${batchCategory.id}`, { cache: 'no-store' });
+      const body = await response.json();
+      if (run !== batchRun.current) return;
+      if (!response.ok || !Array.isArray(body.data)) throw new Error(body.error || '读取待分析图片失败');
+      const failed = new Set(batchFailed.map(row => row.id));
+      const targets: string[] = body.data.filter((id: string) => !retry || failed.has(id));
+      setBatchFailed([]);
+      if (targets.length === 0) {
+        setToast({ message: retry ? '失败项已无需重试' : '当前分类下没有需要分析的图片', type: 'success' });
+        return;
+      }
+      batchQueueRef.current = [...targets, ...batchQueueRef.current];
+      batchActiveRef.current = true;
+      setBatchStarted(true);
+      setBatchTotal(v => v + targets.length);
+      pumpBatchQueue();
+    } catch (error) {
+      if (run === batchRun.current) setToast({ message: error instanceof Error ? error.message : '获取任务失败', type: 'error' });
+    } finally {
+      if (run === batchRun.current) setSelectingTargets(false);
     }
-
-    batchQueueRef.current = [...targets];
-    batchRunningRef.current = 0;
-    batchPausedRef.current = false;
-    batchActiveRef.current = true;
-
-    setBatchFailed([]);
-    setBatchStarted(true);
-    setBatchPaused(false);
-    setBatchTotal(targets.length);
-    setBatchDone(0);
-    setBatchSuccess(0);
-    setBatchRunning(0);
-
-    pumpBatchQueue();
   };
 
   const pauseBatchAnalyze = () => {
@@ -1506,29 +1091,9 @@ export default function FeedsPage() {
     pumpBatchQueue();
   };
 
-  const retryBatchFailed = () => {
-    if (!batchCategory) return;
-    const ids = batchFailed.map((x) => x.id);
-    if (ids.length === 0) return;
-
-    const idSet = new Set(ids);
-    const stillNeeded = feeds.filter((f) => idSet.has(f.id) && !isFeedAnalyzed(f)).map((f) => f.id);
-    if (stillNeeded.length === 0) {
-      setToast({ message: '失败项已无需重试', type: 'success' });
-      setBatchFailed([]);
-      return;
-    }
-
-    batchQueueRef.current = [...stillNeeded, ...batchQueueRef.current];
-    setBatchTotal((t) => t + stillNeeded.length);
-    setBatchFailed([]);
-
-    if (!batchActiveRef.current) batchActiveRef.current = true;
-    if (batchPausedRef.current) return;
-    pumpBatchQueue();
-  };
-
   const stopBatchAnalyze = () => {
+    batchRun.current++;
+    if (batchCategory && batchStarted) refresh(batchCategory.id);
     batchActiveRef.current = false;
     batchPausedRef.current = false;
     batchQueueRef.current = [];
@@ -1566,7 +1131,10 @@ export default function FeedsPage() {
           {/* Feed列表 */}
           {categories.map(category => {
             const categoryFeeds = feedsByCategory[category.id] || [];
-            const isExpanded = expandedCategories[category.id];
+            const page = pages[category.id];
+            const isExpanded = Boolean(page?.expanded);
+            const manual = page?.view === 'manual';
+            const canDrag = manual && !isReordering && !page.loading && !!page.version;
             return (
               <div 
                 key={category.id} 
@@ -1582,7 +1150,7 @@ export default function FeedsPage() {
                   <div className="flex items-center gap-3">
                     {/* 展开/折叠图标 */}
                     <svg 
-                      className={`w-4 h-4 text-gray-400 transition-transform duration-200 ${expandedCategories[category.id] ? 'transform rotate-90' : ''}`}
+                      className={`w-4 h-4 text-gray-400 transition-transform duration-200 ${isExpanded ? 'transform rotate-90' : ''}`}
                       fill="none"
                       stroke="currentColor"
                       viewBox="0 0 24 24"
@@ -1591,7 +1159,7 @@ export default function FeedsPage() {
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
                     </svg>
                     <h2 className="text-lg font-semibold text-white">{category.feed_name}</h2>
-                    <span className="px-2 py-0.5 bg-gray-700 text-gray-300 text-xs rounded-full">{categoryFeeds.length} 个图片</span>
+                    <span className="px-2 py-0.5 bg-gray-700 text-gray-300 text-xs rounded-full">{category.total} 张图片</span>
                   </div>
 			                  <div className="flex gap-3 items-center">
 			                    <div
@@ -1605,7 +1173,7 @@ export default function FeedsPage() {
 			                        }}
 			                      />
 			                    </div>
-                        {(sortIssuesByCategory[category.id]?.hasDuplicates || sortIssuesByCategory[category.id]?.hasInvalid) && (
+                        {category.sort_issue && (
                           <>
                             <span
                               onClick={(e) => e.stopPropagation()}
@@ -1619,7 +1187,7 @@ export default function FeedsPage() {
                                 e.stopPropagation();
                                 handleFixSortNumbers(category.id);
                               }}
-                              disabled={isFixingSortNumbers}
+                              disabled={isFixingSortNumbers || isReordering}
                               className={`text-amber-300 hover:text-amber-200 transition-colors text-sm font-medium ${isFixingSortNumbers ? 'opacity-50 cursor-not-allowed' : ''}`}
                               title="将该分类下的图片排序号修复为从 1 开始的连续唯一值"
                             >
@@ -1660,8 +1228,21 @@ export default function FeedsPage() {
                 </div>
                 
                 {/* 分类内容 - 可折叠 */}
-                {expandedCategories[category.id] && (
+                {isExpanded && (
                   <div className="overflow-x-auto p-0 m-0">
+                    <div className="flex flex-wrap items-center gap-3 px-4 py-3 border-y border-gray-700">
+                      <div className="flex rounded-lg bg-gray-950/60 p-1" role="group" aria-label="图片排序方式">
+                        {(['recent', 'manual'] as const).map(view => (
+                          <button key={view} type="button" aria-pressed={page.view === view}
+                            disabled={isReordering}
+                            onClick={() => { if (page.view !== view) void loadPage(category.id, view); }}
+                            className={`px-3 py-1.5 rounded-md text-sm ${page.view === view ? 'bg-blue-600 text-white' : 'text-gray-300 hover:bg-gray-700'}`}>
+                            {view === 'recent' ? '最近分析' : '手动排序'}
+                          </button>
+                        ))}
+                      </div>
+                      <span className="text-xs text-gray-400">{manual ? '拖动图片所在行调整顺序，松开后自动保存' : '按分析时间从新到旧显示'}</span>
+                    </div>
                     <table className="w-full border-collapse">
                       <thead>
                         <tr className="bg-gray-850">
@@ -1702,12 +1283,11 @@ export default function FeedsPage() {
                             // Feed行
                             <tr 
                               key={feed.id}
-                              className={`bg-gray-900 hover:bg-gray-850 transition-all duration-300 cursor-move ${dragClasses.join(' ')} hover:-translate-y-0.5`}
-                              draggable
+                              className={`bg-gray-900 hover:bg-gray-850 transition-all duration-300 ${canDrag ? 'cursor-move' : ''} ${dragClasses.join(' ')} hover:-translate-y-0.5`}
+                              draggable={canDrag}
                               onDragStart={(e) => handleFeedDragStart(e, feed)}
-                              onDragOver={handleFeedDragOver}
-                              onDragEnter={(e) => handleFeedDragEnter(e, feed)}
-                              onDragLeave={handleFeedDragLeave}
+                              onDragOver={(e) => handleFeedDragOver(e, feed)}
+                              onDragLeave={() => setDragOverItem(null)}
                               onDragEnd={handleFeedDragEnd}
                               onDrop={(e) => handleFeedDrop(e, feed)}
                               data-id={feed.id}
@@ -1902,14 +1482,7 @@ export default function FeedsPage() {
                                 >
                                   {feed.status ? '已上架' : '未上架'}
                                 </button>
-                                {(feed.ai_analyzed_at ||
-                                  feed.prompt_top ||
-                                  feed.prompt_top1 ||
-                                  feed.prompt_top2 ||
-                                  feed.prompt_bottom ||
-                                  feed.prompt_shoes ||
-                                  feed.prompt_accessories ||
-                                  feed.prompt_scene) && (
+                                {isFeedAnalyzed(feed) && (
                                   <span
                                     title={feed.ai_analyzed_at ? `分析时间: ${feed.ai_analyzed_at}` : '已填写提示词'}
                                     className="px-2 py-1 rounded-full text-xs font-semibold bg-blue-900/60 text-blue-200 border border-blue-700"
@@ -1953,6 +1526,20 @@ export default function FeedsPage() {
                       
                       </tbody>
                     </table>
+                    <div className="flex gap-4 justify-center items-center px-3 py-3 text-sm text-gray-400" aria-live="polite">
+                      {page.loading ? '加载中…' : page.error ? (
+                        <><span className="text-red-300">{page.error}</span>
+                          <button onClick={() => loadPage(category.id, page.view)} className="text-blue-300">重新加载</button></>
+                      ) : (
+                        <>
+                          <span>{categoryFeeds.length} / {category.total} 张</span>
+                          {categoryFeeds.length < category.total && (
+                            <button type="button" disabled={isReordering} className="rounded-md bg-gray-700 px-4 py-1.5 text-blue-200 hover:bg-gray-600"
+                              onClick={() => loadPage(category.id, page.view, categoryFeeds.length, page.version)}>加载更多</button>
+                          )}
+                        </>
+                      )}
+                    </div>
                   </div>
                 )}
               </div>
@@ -2281,7 +1868,7 @@ export default function FeedsPage() {
 	                </>
 	              ) : !batchStarted ? (
 	                <button
-	                  onClick={startBatchAnalyze}
+	                  onClick={() => queueTargets(false)} disabled={selectingTargets}
 	                  className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-500 transition-colors shadow-md"
 	                >
 	                  开始
@@ -2303,8 +1890,8 @@ export default function FeedsPage() {
 	              )}
 
 	              <button
-	                onClick={retryBatchFailed}
-	                disabled={batchFailed.length === 0 || (batchStarted && !batchPaused && batchRunning > 0)}
+	                onClick={() => queueTargets(true)}
+	                disabled={selectingTargets || batchFailed.length === 0 || (batchStarted && !batchPaused && batchRunning > 0)}
 	                className="px-4 py-2 bg-amber-600 text-white rounded-md hover:bg-amber-500 disabled:opacity-60 transition-colors shadow-md"
 	              >
 	                补试
