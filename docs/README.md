@@ -174,6 +174,8 @@ src/
 - `POST /api/auth/login` - 用户登录
 - `POST /api/auth/logout` - 用户登出
 - `GET /api/auth/me` - 获取当前用户信息
+- `GET /api/auth/wechat/qrcode?appId=app1` 为所选小程序创建独立扫码场景。返回的 `appId` 是真实微信 AppID，`expiresIn` 为取码后的剩余秒数。
+- `GET /api/auth/wechat/status` 用同一配置编号和经过 URL 编码的 `scene` 查询状态。登录成功后写入会话，账号归属不符返回 403。见 [P11 扫码登录测试和上线核查](./performance/P11.md)。
 
 ### 案例相关 API
 - `GET /api/cases/list` 默认每页 10 条摘要，置顶优先，未置顶中待审核优先。

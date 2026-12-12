@@ -1,0 +1,195 @@
+{
+  "before": {
+    "platform": "darwin-arm64",
+    "build": {
+      "commit": "c4553f557bc63d81fa5bb56a3056b3cb5d8286a8",
+      "node": "v22.23.5",
+      "next": "16.0.10",
+      "buildMs": 9682,
+      "standaloneKiB": 72636,
+      "archiveBytes": 17198377,
+      "included": []
+    },
+    "database": "PGlite",
+    "chrome": "159.0.8154.58",
+    "fixtureErrors": 0,
+    "summary": {
+      "tokenRequests": 60,
+      "warmP50Ms": 23.77,
+      "warmP95Ms": 25.41
+    },
+    "scanLogin": {
+      "coldConcurrency": 20,
+      "warmMs": [
+        21.56,
+        22.6,
+        21.62,
+        23.07,
+        22.99,
+        23.15,
+        22.75,
+        23.94,
+        24.24,
+        24.06,
+        23.94,
+        25.61,
+        24.32,
+        25.04,
+        23.77,
+        23.51,
+        23.37,
+        23.87,
+        24.64,
+        25.41
+      ],
+      "mixedConcurrency": 20,
+      "validatedSession": true,
+      "wrongAppRejected": true,
+      "ui": {
+        "slowPolls": 4,
+        "hiddenPolls": 6,
+        "resumePolls": 0
+      },
+      "upstream": {
+        "tokens": {
+          "demo": 44,
+          "demo2": 4,
+          "demo3": 4,
+          "demo4": 4,
+          "demo5": 4
+        },
+        "scenes": 60,
+        "codes": 60,
+        "checks": 2,
+        "errors": 0,
+        "tokenDelayMs": 20
+      }
+    }
+  },
+  "after": {
+    "platform": "darwin-arm64",
+    "build": {
+      "commit": "873230510aa0222f52b34bf03e0428d74837b886",
+      "node": "v22.23.5",
+      "next": "16.0.10",
+      "buildMs": 8875,
+      "standaloneKiB": 72656,
+      "archiveBytes": 17210998,
+      "included": []
+    },
+    "database": "PGlite",
+    "chrome": "159.0.8154.58",
+    "fixtureErrors": 0,
+    "summary": {
+      "tokenRequests": 5,
+      "warmP50Ms": 0.77,
+      "warmP95Ms": 1.4
+    },
+    "scanLogin": {
+      "coldConcurrency": 20,
+      "warmMs": [
+        1.64,
+        1.02,
+        0.94,
+        1.02,
+        0.76,
+        0.75,
+        0.76,
+        0.71,
+        0.77,
+        0.68,
+        0.65,
+        0.71,
+        0.88,
+        0.74,
+        0.72,
+        1.4,
+        1.06,
+        1.1,
+        1.29,
+        1.16
+      ],
+      "mixedConcurrency": 20,
+      "validatedSession": true,
+      "wrongAppRejected": true,
+      "ui": {
+        "slowPolls": 1,
+        "hiddenPolls": 0,
+        "resumePolls": 1,
+        "refresh": true,
+        "serverExpiry": true,
+        "hiddenExpiry": true,
+        "sceneEncoding": true,
+        "passwordSwitch": true,
+        "appSwitch": true,
+        "session": {
+          "status": [
+            403,
+            200
+          ],
+          "redirected": true,
+          "httpOnly": true
+        }
+      },
+      "upstream": {
+        "tokens": {
+          "demo": 1,
+          "demo2": 1,
+          "demo3": 1,
+          "demo4": 1,
+          "demo5": 1
+        },
+        "scenes": 60,
+        "codes": 60,
+        "checks": 2,
+        "errors": 0,
+        "tokenDelayMs": 20
+      }
+    }
+  },
+  "smoke": {
+    "build": {
+      "commit": "873230510aa0222f52b34bf03e0428d74837b886",
+      "node": "v22.23.5",
+      "next": "16.0.10",
+      "buildMs": 9472,
+      "standaloneKiB": 72656,
+      "archiveBytes": 17210779,
+      "included": []
+    },
+    "chrome": "159.0.8154.58",
+    "database": "PGlite",
+    "fixtureErrors": 0,
+    "valid": [
+      "courses",
+      "courses/00000000-0000-4000-8000-000000000002/chapters",
+      "courses/00000000-0000-4000-8000-000000000002/users",
+      "feeds?category=true",
+      "feeds?limit=1000",
+      "cases/list",
+      "activity/list",
+      "users/search?keyword=S-",
+      "home/config",
+      "home/versions",
+      "progress-20",
+      "progress-100",
+      "progress-10000",
+      "feed-patch-500",
+      "feed-summary",
+      "feed-recent",
+      "feed-move-500",
+      "dashboard-cases/list",
+      "dashboard-activity/list",
+      "dashboard-courses/00000000-0000-4000-8000-000000000002/users",
+      "dashboard-home/versions",
+      "dashboard-cases/list?page=1001",
+      "dashboard-activity/list?published=1&page=13",
+      "dashboard-courses/00000000-0000-4000-8000-000000000002/users?page=501",
+      "dashboard-courses/00000000-0000-4000-8000-000000000002/users?q=王",
+      "dashboard-courses/00000000-0000-4000-8000-000000000002/users?q=00000001",
+      "activity-drag-20",
+      "activity-rank-100",
+      "activity-rank-500"
+    ]
+  }
+}
