@@ -140,24 +140,22 @@ export async function checkDashboardUI(page,base,course){
     const old=page.getByText('Version 2',{exact:true}).locator('..');
     await old.getByRole('button',{name:'删除'}).click();
     await page.getByText('Version 2',{exact:true}).waitFor({state:'detached'});
-    await checkActivityEditor(page,base);
-    return {activityEditor:true,invalidInputsRejected:true,caseLastPage:true,caseDetail:true,grantSearch:true,batchGrant:true,revoke:true,
+    return {invalidInputsRejected:true,caseLastPage:true,caseDetail:true,grantSearch:true,batchGrant:true,revoke:true,
       activityPicker:true,preview:true,apply:true,save:true,delete:true};
   }finally{
     page.off('dialog',dialogs);
   }
 }
 
-async function checkActivityEditor(page,base) {
+export async function checkActivityEditor(page,base) {
   const endpoint=base+'/api/activity/community';
   const calls=[];
-  const first=Promise.withResolvers();
+  const writes=[];
   const release=Promise.withResolvers();
   const reads=async route=>{
     const id=route.request().url().split('/').pop();
     calls.push(id);
     if(id.endsWith('01')){
-      first.resolve();
       await release.promise;
       return route.fulfill({json:{html:'<p>Previous</p>',delta:''}});
     }
@@ -165,17 +163,19 @@ async function checkActivityEditor(page,base) {
     return route.fulfill({json:{html:'<p>Current</p>',delta}});
   };
   await page.route(endpoint+'/*',reads);
-  await page.route(endpoint,route=>route.fulfill({json:{success:true}}));
+  await page.route(endpoint,route=>{
+    writes.push(route.request().postDataJSON());
+    return route.fulfill({json:{success:true}});
+  });
   try{
+    await page.clock.install();
     await page.goto(base+'/community');
     const pick=n=>page.getByRole('heading',{name:'A-'+n,exact:true}).click();
-    await pick(1);
-    await first.promise;
+    await Promise.all([page.waitForRequest(endpoint+'/*'),pick(1)]);
     await pick(2);
     const editor=page.locator('.ql-editor');
     await editor.getByText('Current',{exact:true}).waitFor();
     release.resolve();
-    await page.unroute(endpoint+'/*',reads);
     await page.waitForLoadState('networkidle');
     assert.equal(calls.length,2,'each selection loads its detail only once');
     assert.equal(await page.locator('.ql-toolbar').count(),1);
@@ -188,6 +188,21 @@ async function checkActivityEditor(page,base) {
     assert.match(payload.html,/Edited/);
     assert.match(payload.delta,/Edited/);
     await page.getByText(/上次保存/).waitFor();
+    await editor.fill('Autosaved');
+    await page.getByText(/自动保存：[56]\d秒/).waitFor();
+    await Promise.all([page.waitForResponse(endpoint),page.clock.runFor(61000)]);
+    assert.equal(writes.length,2);
+    assert.equal(writes[1].activite_id,calls[1]);
+    assert.match(writes[1].html,/Autosaved/);
+
+    await editor.fill('Discarded after selecting a different activity');
+    await page.getByText(/自动保存：[56]\d秒/).waitFor();
+    await pick(1);
+    await editor.getByText('Previous',{exact:true}).waitFor();
+    await page.clock.runFor(61000);
+    assert.equal(writes.length,2,'a pending timer must not save to the next activity');
+    assert.equal(await page.locator('.ql-toolbar').count(),1);
+    return {manual:true,autoSave:true,htmlFallback:true,cancelOnSwitch:true};
   }finally{
     release.resolve();
     await page.unroute(endpoint+'/*',reads);

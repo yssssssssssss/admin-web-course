@@ -41,3 +41,34 @@ for (const provider of ['gemini','jdcloud']) {
     await assert.rejects(analyzer(provider,new Response('unexpected body'))(input),/empty text response/);
   });
 }
+
+test('only a JSON object can mark a Feed as analyzed', async () => {
+  let parsed = ['unexpected response'];
+  const writes = [];
+  const query = {
+    select(){return this;},
+    eq(){return this;},
+    update(fields){writes.push(fields);return this;},
+    single(){return {data:{id:'fixture',img_url:'https://image.invalid/test.jpg'}};},
+  };
+  const {POST} = load('app/api/feeds/analyze/route.ts',{
+    '@/lib/strict_json':load('lib/strict_json.ts',{}),
+    '@/lib/error-message':load('lib/error-message.ts',{}),
+    '@/lib/course-access':{},
+    '@/lib/server-session':{getSessionUser:async()=>({userId:'fixture'})},
+    '@/lib/supabase':{getSupabaseServiceClient:()=>({from:()=>query})},
+    '@/lib/image_analyze':{analyzeImageToStrictJson:async()=>({parsed,provider:'test',modelUsed:'test'})},
+  },{}, {AbortController,setTimeout,clearTimeout,fetch:async()=>new Response('local image')});
+  const request = () => POST(new Request('http://localhost/api/feeds/analyze',{
+    method:'POST',body:JSON.stringify({feedId:'fixture'}),
+  }));
+  const invalid = await request();
+  assert.equal(invalid.status,500);
+  assert.equal((await invalid.json()).error,'分析结果格式错误');
+  assert.equal(writes.length,0);
+  parsed={prompt_top:'上装：jacket',suitable_seasons:['冬']};
+  assert.equal((await request()).status,200);
+  assert.equal(writes.length,1);
+  assert.equal(writes[0].prompt_top,'jacket');
+  assert.equal(writes[0].suitable_seasons[0],'冬');
+});

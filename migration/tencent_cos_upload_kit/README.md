@@ -130,6 +130,8 @@ print(delete_object(result["key"]))
 
 ## Node.js 代码中调用
 
+`cos_uploader.js` 使用 ES 模块。下面的 CommonJS 示例已在 Node.js 22.23.5 验证。如果运行时无法用 `require` 加载 ES 模块，可在异步函数内使用 `await import("./cos_uploader.js")`。
+
 ```js
 const {
   deleteObject,

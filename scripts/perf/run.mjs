@@ -12,7 +12,7 @@ import {fileURLToPath} from 'node:url';
 import {chromium} from 'playwright-core';
 import jwt from 'jsonwebtoken';
 import {build} from './build.mjs';
-import {checkDashboardConcurrency,checkDashboardUI} from './dashboard.mjs';
+import {checkActivityEditor,checkDashboardConcurrency,checkDashboardUI} from './dashboard.mjs';
 import {checkFeedConcurrency} from './feed-concurrency.mjs';
 import {checkFeedUI,measureFeedSave} from './feed-ui.mjs';
 import {category,feedId} from '../support/feeds.mjs';
@@ -237,9 +237,9 @@ async function drive(base) {
         report.dashboardConcurrency=await checkDashboardConcurrency(postgres,owner,course);
       }
     }
-    if (!enabled('activity')) return;
     page.setDefaultTimeout(30000);
-    for (const n of [20,100,500]) {
+    const sizes = enabled('activity') ? [20,100,500] : [];
+    for (const n of sizes) {
       const crossPage=db.dashboard && n>20;
       const cards = page.locator('[draggable=true]').filter({has:page.locator('[title="排序序号"]')});
       const setup = async () => {
@@ -293,6 +293,11 @@ async function drive(base) {
           document.body.textContent.includes('活动列表已变化'));
         report.conflictRollback = true;
       }
+    }
+    // The virtual clock used by this regression check must run after timed samples.
+    if (checkDashboard && existsSync(join(source,'src/app/(dashboard)/community/useActivityEditor.ts'))) {
+      await db.configure.activities(20);
+      report.dashboardUI.activityEditor = await checkActivityEditor(page,base);
     }
   }
 }
