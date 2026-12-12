@@ -1,9 +1,10 @@
 // Small, loopback-only PostgREST double. Unknown routes fail rather than
-// forwarding to a real project. Only the activity table executes real SQL.
+// forwarding to a real project. Activity and learning progress RPCs execute real SQL.
 import {PGlite} from '@electric-sql/pglite';
 import {createServer} from 'node:http';
 import {readFileSync, existsSync} from 'node:fs';
 import {once} from 'node:events';
+import {installProgress,seedProgress} from '../support/progress.mjs';
 
 const uuid = n => '00000000-0000-4000-8000-' + String(n).padStart(12, '0');
 export const owner = uuid(1);
@@ -14,15 +15,16 @@ const cap = 1000;
 const student = n => uuid(n+10000);
 const stamp = '2026-01-01T00:00:00Z';
 
-export async function fixture(dir) {
-  const db = new PGlite();
+export async function fixture(dir, db = new PGlite()) {
   await db.exec(`
-    create role anon; create role authenticated; create role service_role;
+    create role anon; create role authenticated; create role service_role bypassrls;
     create table activities(id uuid primary key, user_id uuid not null,
       sort_number integer, title text, created_at timestamptz default '2026-01-01');
   `);
   const migration = dir + '/migration/sql/004_activity_order.sql';
   if (existsSync(migration)) await db.exec(readFileSync(migration, 'utf8'));
+  const progressSQL = existsSync(dir+'/migration/sql/005_learning_progress.sql');
+  if (progressSQL) await installProgress(db,dir);
   let feeds = [];
   let students = 100;
   const counters = {requests:0, bytes:0, errors:0};
@@ -39,7 +41,10 @@ export async function fixture(dir) {
         feed_title:'F-'+i, prompt_top:'x'.repeat(128),status:true}));
       return feeds;
     },
-    progress(n) { students = n; },
+    async progress(n) {
+      students = n;
+      if (progressSQL) await seedProgress(db,course,owner,n);
+    },
   };
 
   async function handle(req, res) {
@@ -58,6 +63,17 @@ export async function fixture(dir) {
     let raw = '';
     for await (const chunk of req) raw += chunk;
     const body = raw ? JSON.parse(raw) : null;
+    if (req.method === 'POST' && table === 'rpc/course_learning_report') {
+      try {
+        const result = await db.query('select course_learning_report($1,$2,$3,$4,$5,$6,$7,$8) as report',
+          [body.p_course_id,body.p_actor,body.p_app_id,body.p_allow_all,body.p_page,body.p_size,body.p_query,body.p_student_id]);
+        return send(result.rows[0].report);
+      } catch (error) {
+        if (!['P0401','P0402','P0403','P0404'].includes(error.code)) throw error;
+        res.statusCode = 400;
+        return send({code:error.code,message:error.message});
+      }
+    }
     if (req.method === 'PATCH' && table === 'activities') {
       return send((await db.query('update activities set sort_number=$1 where id=$2 returning *',
         [body.sort_number,eq('id')])).rows);
@@ -117,6 +133,6 @@ export async function fixture(dir) {
   });
   server.listen(0,'127.0.0.1');
   await once(server,'listening');
-  return {url:'http://127.0.0.1:'+server.address().port, configure, counters, order,
+  return {url:'http://127.0.0.1:'+server.address().port, configure, counters, order, progressSQL,
     async close() {server.close(); server.closeAllConnections(); await db.close();}};
 }

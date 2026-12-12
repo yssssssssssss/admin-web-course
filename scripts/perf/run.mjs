@@ -12,15 +12,16 @@ import {fileURLToPath} from 'node:url';
 import {chromium} from 'playwright-core';
 import jwt from 'jsonwebtoken';
 import {build} from './build.mjs';
+import {localPostgres} from './postgres.mjs';
 import {fixture, owner, course} from './fixture.mjs';
 
 const {values} = parseArgs({options:{
-  ref:{type:'string',default:'HEAD'}, samples:{type:'string',default:'20'},
+  'postgres-bin':{type:'string'}, ref:{type:'string',default:'HEAD'}, samples:{type:'string',default:'20'},
   output:{type:'string'}, only:{type:'string',default:'all'},
 }});
 const samples = Number(values.samples);
 assert(Number.isInteger(samples) && samples >= 1 && samples <= 1000);
-assert(['all','build','read','feed','activity'].includes(values.only));
+assert(['all','build','read','feed','activity','progress'].includes(values.only));
 if (values.output && existsSync(values.output)) throw Error('choose a new output path');
 const enabled = name => values.only === 'all' || values.only === name;
 const host = '127.0.0.1';
@@ -37,7 +38,7 @@ const env = {
   NEXT_PUBLIC_SUPABASE_ANON_KEY:'test', SUPABASE_SERVICE_ROLE_KEY:'test',
   WECHAT_COMPONENT_STATE_FILE:join(dir, 'wechat.json'),
 };
-let app, browser, db;
+let app, browser, db, postgres;
 const report = {platform:platform()+'-'+arch(), samples, concurrency:1, scenarios:{}};
 const round = v => Math.round(v*100)/100;
 
@@ -81,7 +82,6 @@ async function drive(base) {
   };
   if (enabled('read')) {
     db.configure.feeds(10000);
-    db.configure.progress(100);
     await db.configure.activities(500);
     for (const path of ['courses','courses/'+course+'/chapters','courses/'+course+'/users',
       'feeds?category=true','feeds?limit=1000','cases/list','activity/list',
@@ -93,16 +93,18 @@ async function drive(base) {
         return {ms,bytes,rows:Array.isArray(list) ? list.length : undefined};
       });
     }
-    // One complete control and two intentionally capped workloads.
+  }
+  if (enabled('read') || values.only === 'progress') {
+    // Before P07 two workloads are intentionally truncated by the simulated REST cap.
     for (const n of [20,100,10000]) {
-      db.configure.progress(n);
+      await db.configure.progress(n);
       await measure('progress-'+n,()=>{},async () => {
         const {ms,bytes,json} = await api('courses/'+course+'/learning-progress?page=1');
         const expected = {totalVideos:100,totalStudents:n,startedStudents:n,
           completedVideos:n*50,averagePercent:50};
         const correct = Object.entries(expected).every(([k,v])=>json.stats[k]===v)
           && json.students.length===20 && json.students.every(s=>s.percent===50);
-        if (n===20) assert(correct,'complete control failed');
+        if (n===20 || db.progressSQL) assert(correct && json.pagination.total===n,'progress totals failed');
         return {ms,bytes,correct,expected,observed:json.stats};
       });
     }
@@ -181,7 +183,9 @@ try {
   report.build = metrics;
   console.error(metrics);
   renameSync(root,release); // no fallback to dependencies in the source directory
-  db = await fixture(source);
+  if (values['postgres-bin']) postgres = await localPostgres(values['postgres-bin']);
+  report.database = postgres?.version ?? 'PGlite';
+  db = await fixture(source,postgres);
   const portProbe = createServer().listen(0,host);
   await once(portProbe,'listening');
   const port = portProbe.address().port;
@@ -224,6 +228,7 @@ try {
     app.kill('SIGTERM');
     await once(app,'exit');
   }
-  await db?.close();
+  if (db) await db.close();
+  else await postgres?.close();
   rmSync(dir,{recursive:true,force:true});
 }
