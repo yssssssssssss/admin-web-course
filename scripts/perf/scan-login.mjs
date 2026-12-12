@@ -61,7 +61,7 @@ export async function measure({browser,base,samples,baseline}){
 // wall-clock time. Only intercept the two login requests in this browser.
 function installScanFixture(){
   const original=window.fetch;
-  const state=window.scanFixture={pending:[],requests:[],issued:0,hidden:false,ttl:30};
+  const state=window.scanFixture={pending:[],requests:[],issued:0,hidden:false,ttl:30,cancelledCodes:0};
   Object.defineProperties(document,{
     hidden:{get:()=>state.hidden},
     visibilityState:{get:()=>state.hidden?'hidden':'visible'},
@@ -81,7 +81,17 @@ function installScanFixture(){
     const appId=url.searchParams.get('appId');
     if(url.pathname==='/api/auth/wechat/qrcode'){
       const png='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
-      const scene='mock-'+(++state.issued);
+      const scene='mock+'+(++state.issued)+'&code';
+      if(state.holdCode){
+        state.holdCode=false;
+        await new Promise((resolve,reject)=>{
+          state.releaseCode=resolve;
+          options?.signal?.addEventListener('abort',()=>{
+            state.cancelledCodes++;
+            reject(new DOMException('Aborted','AbortError'));
+          },{once:true});
+        });
+      }
       return Response.json({success:true,scene,expiresIn:state.ttl,appId,appName:appId,qrCodeImage:'data:image/png;base64,'+png});
     }
     if(url.pathname!=='/api/auth/wechat/status') return original(input,options);
@@ -131,6 +141,7 @@ async function checkPage(browser,base,baseline){
     await run(20);
     const resumePolls=await count()-hiddenPolls;
     assert.equal(resumePolls,baseline?0:1);
+    const result={slowPolls,hiddenPolls,resumePolls};
     if(!baseline){
       await answer({status:'scanned'});
       await page.getByText('已扫码，请在手机上确认').waitFor();
@@ -141,8 +152,42 @@ async function checkPage(browser,base,baseline){
       await run(100);
       await page.getByText('二维码已过期').waitFor();
       assert.equal(await count(),1,'never poll a scene that expired while hidden');
+      await page.getByRole('button',{name:'刷新二维码'}).click();
+      const image=page.getByAltText('小程序码');
+      await image.waitFor();
+      await run(2100);
+      await hide(true);
+      await hide(false);
+      await run(2200);
+      assert.equal(await count(),2,'resume cannot duplicate a pending request');
+      await answer({status:'expired'});
+      await page.getByText('二维码已过期').waitFor();
+      await run(5000);
+      assert.equal(await count(),2,'a server-expired scene stops polling');
+      result.hiddenExpiry=result.serverExpiry=result.refresh=true;
+
+      await page.evaluate(()=>{window.scanFixture.holdCode=true;});
+      await selector.selectOption('app3');
+      await page.getByText('正在加载...',{exact:true}).waitFor();
+      await selector.selectOption('app4');
+      await image.waitFor();
+      await page.evaluate(()=>window.scanFixture.releaseCode());
+      assert.equal(await page.evaluate(()=>window.scanFixture.cancelledCodes),1,'cancel stale QR work');
+      await run(2100);
+      await selector.selectOption('app5');
+      await image.waitFor();
+      assert.equal(await page.evaluate(()=>window.scanFixture.pending.length),0,'abort previous app status');
+      await run(2100);
+      assert.deepEqual(await page.evaluate(()=>window.scanFixture.requests.slice(-2)),[
+        {appId:'app4',scene:'mock+4&code'},{appId:'app5',scene:'mock+5&code'},
+      ]);
+      await page.getByRole('button',{name:'密码'}).click();
+      await run(5000);
+      assert.equal(await page.evaluate(()=>window.scanFixture.pending.length),0);
+      assert.equal(await count(),4);
+      result.appSwitch=result.passwordSwitch=result.sceneEncoding=true;
     }
     assert.deepEqual(errors,[]);
-    return {slowPolls,hiddenPolls,resumePolls};
+    return result;
   }finally{await page.close();}
 }

@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect } from "react";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 
 interface QRCodeData {
@@ -8,66 +9,50 @@ interface QRCodeData {
     scene: string;
     expiresAt: number;
     appName: string;
-    appId: string;
 }
 
-interface ScanStatus {
-    status: 'pending' | 'scanned' | 'confirmed' | 'expired' | 'success';
-    message?: string;
-    user?: {
-        userId: string;
-        username: string;
-        nickname?: string;
-        avatarUrl?: string;
-        appName?: string;
-    };
+type ScanStatus = 'pending' | 'scanned' | 'confirmed' | 'expired' | 'success';
+
+export function WeChatLoginForm({ appId }: { appId: string }) {
+    const [attempt, setAttempt] = useState(0);
+    return <ScanAttempt key={`${appId}-${attempt}`} appId={appId} refresh={() => setAttempt(value => value + 1)} />;
 }
 
-interface Props {
-    appId: string;  // 小程序 ID: 'app1' 或 'app2'
-}
-
-export function WeChatLoginForm({ appId }: Props) {
+function ScanAttempt({ appId, refresh }: { appId: string; refresh: () => void }) {
     const router = useRouter();
     const [qrCodeData, setQrCodeData] = useState<QRCodeData | null>(null);
-    const [status, setStatus] = useState<ScanStatus>({ status: 'pending' });
-    const [loading, setLoading] = useState(true);
+    const [status, setStatus] = useState<ScanStatus>('pending');
     const [error, setError] = useState<string | null>(null);
-    const [countdown, setCountdown] = useState(300); // 5分钟倒计时
+    const [countdown, setCountdown] = useState(0);
 
-    // 获取二维码
-    const fetchQRCode = useCallback(async () => {
-        try {
-            setLoading(true);
-            setError(null);
-            setStatus({ status: 'pending' });
-
-            const response = await fetch(`/api/auth/wechat/qrcode?appId=${appId}`);
-            const data = await response.json();
-
-            if (!response.ok || !data.success) {
-                throw new Error(data.error || '获取二维码失败');
-            }
-
-            setQrCodeData({
-                qrCodeImage: data.qrCodeImage,
-                scene: data.scene,
-                expiresAt: Date.now() + (data.expiresIn ?? 300) * 1000,
-                appName: data.appName,
-                appId: data.appId
-            });
-            setCountdown(data.expiresIn ?? 300);
-        } catch (err) {
-            setError(err instanceof Error ? err.message : '获取二维码失败');
-        } finally {
-            setLoading(false);
-        }
-    }, [appId]);
-
-    // 初始化获取二维码
     useEffect(() => {
-        fetchQRCode();
-    }, [fetchQRCode]);
+        const controller = new AbortController();
+        const { signal } = controller;
+        async function load() {
+            try {
+                const query = new URLSearchParams({ appId });
+                const response = await fetch(`/api/auth/wechat/qrcode?${query}`, { signal, cache: 'no-store' });
+                const data = await response.json();
+                if (signal.aborted) return;
+                if (!response.ok || !data.success || !data.scene || !data.qrCodeImage) {
+                    throw new Error(data.error || '获取二维码失败');
+                }
+                const ttl = Number(data.expiresIn ?? 300);
+                if (!Number.isFinite(ttl) || ttl <= 0) throw new Error('二维码已过期，请重新获取');
+                setQrCodeData({
+                    qrCodeImage: data.qrCodeImage,
+                    scene: data.scene,
+                    expiresAt: Date.now() + ttl * 1000,
+                    appName: data.appName,
+                });
+                setCountdown(Math.ceil(ttl));
+            } catch (err) {
+                if (!signal.aborted) setError(err instanceof Error ? err.message : '获取二维码失败');
+            }
+        }
+        void load();
+        return () => controller.abort();
+    }, [appId]);
 
     useEffect(() => {
         if (!qrCodeData) return;
@@ -92,7 +77,7 @@ export function WeChatLoginForm({ appId }: Props) {
 
         function expire() {
             stop();
-            setStatus({ status: 'expired' });
+            setStatus('expired');
         }
 
         function updateRemaining() {
@@ -119,12 +104,14 @@ export function WeChatLoginForm({ appId }: Props) {
                 if (response.status === 410 || data.status === 'expired') return expire();
                 if (response.ok && data.status === 'success' && data.user) {
                     stop();
-                    setStatus({ status: 'success', user: data.user });
+                    setStatus('success');
                     router.push('/home');
                     router.refresh();
                     return;
                 }
-                if (response.ok) setStatus(data);
+                if (response.ok && ['pending', 'scanned', 'confirmed'].includes(data.status)) {
+                    setStatus(data.status);
+                }
             } catch {
                 // A temporary network failure leaves the current scene available.
             } finally {
@@ -149,7 +136,7 @@ export function WeChatLoginForm({ appId }: Props) {
         return stop;
     }, [qrCodeData, appId, router]);
 
-    if (loading) {
+    if (!qrCodeData && !error) {
         return (
             <div className="flex flex-col items-center justify-center py-8">
                 <div className="animate-spin rounded-full h-12 w-12 border-4 border-green-500 border-t-transparent"></div>
@@ -166,7 +153,7 @@ export function WeChatLoginForm({ appId }: Props) {
                     <p>{error}</p>
                 </div>
                 <button
-                    onClick={fetchQRCode}
+                    onClick={refresh}
                     className="px-4 py-2 bg-green-600 hover:bg-green-700 rounded-lg text-white text-sm transition-colors"
                 >
                     重新获取
@@ -188,17 +175,17 @@ export function WeChatLoginForm({ appId }: Props) {
 
             {/* 二维码区域 */}
             <div className="relative">
-                {status.status === 'expired' ? (
+                {status === 'expired' ? (
                     <div className="w-64 h-64 flex flex-col items-center justify-center bg-gray-800/50 rounded-xl">
                         <p className="text-gray-400 mb-4">二维码已过期</p>
                         <button
-                            onClick={fetchQRCode}
+                            onClick={refresh}
                             className="px-4 py-2 bg-green-600 hover:bg-green-700 rounded-lg text-white text-sm transition-colors"
                         >
                             刷新二维码
                         </button>
                     </div>
-                ) : status.status === 'success' ? (
+                ) : status === 'success' ? (
                     <div className="w-64 p-6 flex flex-col items-center justify-center bg-green-900/20 border border-green-500/30 rounded-xl">
                         <p className="text-green-400 text-center mb-2">✅ 登录成功</p>
                         <p className="text-gray-400 text-sm text-center">
@@ -210,7 +197,8 @@ export function WeChatLoginForm({ appId }: Props) {
                         {/* 显示小程序码图片 */}
                         <div className="w-64 h-64 bg-white rounded-xl overflow-hidden shadow-lg flex items-center justify-center">
                             {qrCodeData?.qrCodeImage ? (
-                                <img
+                                <Image
+                                    width={256} height={256} unoptimized loading="eager"
                                     src={qrCodeData.qrCodeImage}
                                     alt="小程序码"
                                     className="w-full h-full object-contain"
@@ -222,9 +210,9 @@ export function WeChatLoginForm({ appId }: Props) {
 
                         {/* 状态指示 */}
                         <div className="absolute -bottom-2 left-1/2 -translate-x-1/2 px-3 py-1 bg-gray-900 rounded-full text-xs text-gray-400 whitespace-nowrap">
-                            {status.status === 'pending' && `等待扫码 (${Math.floor(countdown / 60)}:${(countdown % 60).toString().padStart(2, '0')})`}
-                            {status.status === 'scanned' && '已扫码，请在手机上确认'}
-                            {status.status === 'confirmed' && '确认成功，正在登录...'}
+                            {status === 'pending' && `等待扫码 (${Math.floor(countdown / 60)}:${(countdown % 60).toString().padStart(2, '0')})`}
+                            {status === 'scanned' && '已扫码，请在手机上确认'}
+                            {status === 'confirmed' && '确认成功，正在登录...'}
                         </div>
                     </>
                 )}
