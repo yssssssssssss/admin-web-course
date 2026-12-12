@@ -1,8 +1,9 @@
-const fs = require('fs');
-const path = require('path');
+import fs from 'node:fs';
+import path from 'node:path';
+import { createClient } from '@supabase/supabase-js';
+
 function loadEnv(file){const p=path.resolve(process.cwd(),file);for(const raw of fs.readFileSync(p,'utf8').split('\n')){const l=raw.trim();if(!l||l.startsWith('#'))continue;const i=l.indexOf('=');if(i<0)continue;const k=l.slice(0,i).trim();let v=l.slice(i+1).trim();if(!(k in process.env))process.env[k]=v;}}
 loadEnv('.env.local');
-const { createClient } = require('@supabase/supabase-js');
 const sb = createClient((process.env.NEXT_PUBLIC_SUPABASE_URL||'').trim(),(process.env.SUPABASE_SERVICE_ROLE_KEY||'').trim(),{auth:{persistSession:false}});
 
 (async()=>{

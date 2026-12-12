@@ -1,40 +1,15 @@
 #!/usr/bin/env node
-'use strict';
-
-const fs = require('fs');
-const path = require('path');
-const ts = require('typescript');
-const vm = require('vm');
-const { createClient } = require('@supabase/supabase-js');
-const tencentcloud = require('tencentcloud-sdk-nodejs');
-
-const loadTencentVideoUrlHelper = () => {
-  const helperPath = path.resolve(process.cwd(), 'src/lib/tencent-video-url.ts');
-  const source = fs.readFileSync(helperPath, 'utf8');
-  const compiled = ts.transpileModule(source, {
-    compilerOptions: {
-      module: ts.ModuleKind.CommonJS,
-      target: ts.ScriptTarget.ES2020,
-    },
-  }).outputText;
-
-  const sandboxModule = { exports: {} };
-  vm.runInNewContext(compiled, {
-    module: sandboxModule,
-    exports: sandboxModule.exports,
-    URL,
-    console,
-    require,
-  }, { filename: helperPath });
-
-  return sandboxModule.exports;
-};
+import fs from 'node:fs';
+import path from 'node:path';
+import { createClient } from '@supabase/supabase-js';
+import tencentcloud from 'tencentcloud-sdk-nodejs';
+import { load } from './support/load.mjs';
 
 const {
   hasTranscodedVideoOutput,
   isLikelySourceVodUrl,
   pickBestVideoUrl,
-} = loadTencentVideoUrlHelper();
+} = load('lib/tencent-video-url.ts', {});
 
 const parseArgs = () => {
   const args = process.argv.slice(2);

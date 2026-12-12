@@ -1,36 +1,8 @@
 #!/usr/bin/env node
-'use strict';
+import assert from 'node:assert/strict';
+import { load } from './support/load.mjs';
 
-const assert = require('assert');
-const fs = require('fs');
-const path = require('path');
-const ts = require('typescript');
-const vm = require('vm');
-
-const repoRoot = path.resolve(__dirname, '..');
-const loadHelper = (name, resolveModule = require) => {
-  const helperPath = path.join(repoRoot, 'src/lib', name);
-  const source = fs.readFileSync(helperPath, 'utf8');
-  const compiled = ts.transpileModule(source, {
-    compilerOptions: {
-      module: ts.ModuleKind.CommonJS,
-      target: ts.ScriptTarget.ES2020,
-    },
-  }).outputText;
-
-  const sandboxModule = { exports: {} };
-  vm.runInNewContext(compiled, {
-    module: sandboxModule,
-    exports: sandboxModule.exports,
-    URL,
-    console,
-    require: resolveModule,
-  }, { filename: helperPath });
-
-  return sandboxModule.exports;
-};
-
-const videoUrls = loadHelper('tencent-video-url.ts');
+const videoUrls = load('lib/tencent-video-url.ts', {});
 const {
   isLikelySourceVodUrl,
   isTranscodedVodUrl,
@@ -74,8 +46,9 @@ const sourceOnlyInfo = {
 assert.strictEqual(pickBestVideoUrl(sourceOnlyInfo), sourceUrl, 'source URL remains the final fallback');
 assert.strictEqual(hasTranscodedVideoOutput(sourceOnlyInfo), false, 'source-only media should not report transcode output');
 
-const { readTranscodeTask } = loadHelper('tencent-transcode-task.ts', name =>
-  name === './tencent-video-url' ? videoUrls : require(name));
+const { readTranscodeTask } = load('lib/tencent-transcode-task.ts', {
+  './tencent-video-url': videoUrls,
+});
 const taskDetail = (...tasks) => ({
   Status: 'PROCESSING',
   ProcedureTask: { MediaProcessResultSet: tasks.map(TranscodeTask => ({ TranscodeTask })) },

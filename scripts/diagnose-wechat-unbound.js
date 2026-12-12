@@ -17,8 +17,8 @@
  *
  * 在生产服务器上跑最准(那里有真实日志)。本地跑可以只验证库里的记录是否干净。
  */
-const fs = require('fs');
-const path = require('path');
+import fs from 'node:fs';
+import path from 'node:path';
 
 // ---- 解析命令行参数 ----
 const args = Object.fromEntries(
@@ -117,7 +117,7 @@ async function main() {
   if (!SCAN_UNIONID) SCAN_UNIONID = readScanUnionidFromLog();
 
   // 2) 查库里的用户记录(后台扫码登录正是按 wechat_unionid 精确匹配)
-  const { createClient } = require('@supabase/supabase-js');
+  const { createClient } = await import('@supabase/supabase-js');
   const supabase = createClient(SUPABASE_URL, SERVICE_KEY, {
     auth: { autoRefreshToken: false, persistSession: false },
   });

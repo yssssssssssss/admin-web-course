@@ -2,6 +2,7 @@
   "name": "tencent-cos-upload-kit",
   "version": "0.1.0",
   "private": true,
+  "type": "module",
   "description": "Portable Tencent COS toolkit for Python and Node.js",
   "main": "cos_uploader.js",
   "scripts": {

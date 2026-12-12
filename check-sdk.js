@@ -1,9 +1,17 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+
+// Probe the optional CommonJS subpath using the SDK's original resolution rules.
+const require = createRequire(import.meta.url);
+
 // 检查腾讯云SDK结构的脚本
 console.log('开始检查腾讯云SDK结构...');
 
 try {
   // 尝试整体导入
-  const TencentCloud = require('tencentcloud-sdk-nodejs');
+  const { default: TencentCloud } = await import('tencentcloud-sdk-nodejs');
   console.log('整体导入成功');
   console.log('SDK顶层属性:', Object.keys(TencentCloud || {}));
   
@@ -41,9 +49,7 @@ try {
   }
   
   // 检查node_modules中的实际文件结构
-  const fs = require('fs');
-  const path = require('path');
-  const sdkPath = path.join(__dirname, 'node_modules', 'tencentcloud-sdk-nodejs');
+  const sdkPath = fileURLToPath(new URL('./node_modules/tencentcloud-sdk-nodejs', import.meta.url));
   console.log('\nSDK安装路径:', sdkPath);
   
   if (fs.existsSync(sdkPath)) {

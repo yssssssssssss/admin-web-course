@@ -1,3 +1,8 @@
+import { createRequire } from 'node:module';
+
+// This diagnostic checks CommonJS exports, directory resolution and package metadata.
+const require = createRequire(import.meta.url);
+
 // 测试腾讯云SDK导入的脚本
 console.log('开始测试腾讯云SDK导入...');
 

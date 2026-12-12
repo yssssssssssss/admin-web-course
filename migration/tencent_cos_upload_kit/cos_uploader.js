@@ -12,15 +12,19 @@
  *   npm install
  */
 
+import fs from "node:fs";
+import path from "node:path";
+import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
+import COS from "cos-nodejs-sdk-v5";
+
+// Keep optional dotenv loading synchronous for CommonJS consumers.
+const require = createRequire(import.meta.url);
 try {
   require("dotenv").config();
-} catch (_) {
+} catch {
   // dotenv 是可选依赖；没安装时仍允许通过系统环境变量运行
 }
-
-const fs = require("fs");
-const path = require("path");
-const COS = require("cos-nodejs-sdk-v5");
 
 function getSettings() {
   const secretId = (process.env.TENCENT_SECRET_ID || "").trim();
@@ -298,14 +302,14 @@ async function main() {
   process.exit(1);
 }
 
-if (require.main === module) {
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   main().catch((error) => {
     console.error(`执行失败: ${error.message}`);
     process.exit(1);
   });
 }
 
-module.exports = {
+export {
   buildCosKey,
   buildCosUrl,
   deleteObject,
