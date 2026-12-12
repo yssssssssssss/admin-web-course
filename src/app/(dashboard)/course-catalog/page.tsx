@@ -1,6 +1,7 @@
 "use client";
 import { LazyImage } from "@/components/LazyImage";
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { useDashboardSession } from '@/components/dashboard/DashboardSession';
 import { useRouter } from 'next/navigation';
 import dynamic from 'next/dynamic';
 import { ToastNotification } from '@/components/ToastNotification';
@@ -442,7 +443,7 @@ export default function CourseCatalogPage() {
 
   const router = useRouter();
   const [activeTab, setActiveTab] = useState<string>('');
-  const [userInfo, setUserInfo] = useState({ nickname: '', avatarUrl: '' });
+  const { userId } = useDashboardSession();
   const [chapters, setChapters] = useState<Chapter[]>([]);
   const [chapterCategories, setChapterCategories] = useState<ChapterCategory[]>([]);
   const [courses, setCourses] = useState<Course[]>([]);
@@ -452,8 +453,6 @@ export default function CourseCatalogPage() {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isEditMode, setIsEditMode] = useState(false);
   const [selectedCourse, setSelectedCourse] = useState<any>(null);
-  const [userId, setUserId] = useState('');
-  const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [isVideoModalOpen, setIsVideoModalOpen] = useState(false);
 
   // 加载状态变量
@@ -1353,7 +1352,7 @@ export default function CourseCatalogPage() {
 
   // 处理添加专题
   const handleAddTopic = () => {
-    if (!isAuthenticated || !userId) {
+    if (!userId) {
       router.push('/login');
       return;
     }
@@ -1365,7 +1364,7 @@ export default function CourseCatalogPage() {
   // 处理修改按钮点击
   const handleEditTopic = () => {
     // 检查用户是否登录
-    if (!isAuthenticated || !userId) {
+    if (!userId) {
       router.push('/login');
       return;
     }
@@ -1427,7 +1426,7 @@ export default function CourseCatalogPage() {
 
   // 处理添加视频
   const handleAddVideo = () => {
-    if (!isAuthenticated || !userId) {
+    if (!userId) {
       router.push('/login');
       return;
     }
@@ -1463,79 +1462,6 @@ export default function CourseCatalogPage() {
   const handleCloseVideoModal = () => {
     setIsVideoModalOpen(false);
   };
-
-  // 获取用户信息 - 页面加载时总是获取最新数据
-  useEffect(() => {
-    const fetchUserInfo = async () => {
-      try {
-        // 添加时间戳参数防止缓存
-        const response = await fetch('/api/auth/me', { cache: 'no-store' });
-        if (response.ok) {
-          const user = await response.json();
-
-          // 同时检查两种命名方式，确保正确获取头像URL
-          const avatarUrl = user.avatarUrl || user.avatar_url;
-
-          setUserInfo({
-            nickname: user.nickname || user.username,
-            avatarUrl: avatarUrl
-          });
-
-          // 设置用户ID
-          setUserId(user.userId || '');
-          setIsAuthenticated(true);
-        } else {
-          // 请求失败，用户未登录
-          router.push('/login');
-        }
-      } catch (error) {
-        console.error('获取用户信息失败', error);
-        // 发生错误，跳转到登录页
-        router.push('/login');
-      }
-    };
-
-    // 立即获取用户信息
-    fetchUserInfo();
-  }, [router]);
-
-  // 页面重新获得焦点时再次检查登录状态
-  useEffect(() => {
-    const handleFocus = async () => {
-      try {
-        const response = await fetch('/api/auth/me', { cache: 'no-store' });
-        if (response.ok) {
-          const userData = await response.json();
-          if (userData && userData.userId) {
-            setUserId(userData.userId);
-            setIsAuthenticated(true);
-            // 更新用户信息
-            const avatarUrl = userData.avatarUrl || userData.avatar_url;
-            if (avatarUrl !== userInfo.avatarUrl) {
-              setUserInfo(prev => ({
-                ...prev,
-                avatarUrl,
-                nickname: userData.nickname || userData.username
-              }));
-            }
-          } else {
-            // 用户未登录，跳转到登录页
-            router.push('/login');
-          }
-        } else {
-          // 请求失败，用户未登录
-          router.push('/login');
-        }
-      } catch (error) {
-        console.error('重新检查登录状态失败:', error);
-        // 发生错误，跳转到登录页
-        router.push('/login');
-      }
-    };
-
-    window.addEventListener('focus', handleFocus);
-    return () => window.removeEventListener('focus', handleFocus);
-  }, [router, userInfo.avatarUrl]);
 
   // 自动关闭Toast通知
   useEffect(() => {

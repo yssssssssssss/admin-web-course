@@ -11,3 +11,10 @@ export type SessionUser = {
   miniAppName?: string
   wechatAppId?: string
 }
+
+/** Client display scope only. All ownership checks stay on the server. */
+export function dashboardIdentity(user: SessionUser) {
+  return { userId: user.userId, miniAppId: user.miniAppId ?? '', wechatAppId: user.wechatAppId ?? '' };
+}
+
+export type DashboardIdentity = ReturnType<typeof dashboardIdentity>;

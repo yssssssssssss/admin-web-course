@@ -22,11 +22,11 @@ import {fixture, owner, course} from './fixture.mjs';
 
 const {values} = parseArgs({options:{
   'postgres-bin':{type:'string'}, ref:{type:'string',default:'HEAD'}, samples:{type:'string',default:'20'},
-  'image-baseline':{type:'boolean'}, 'scan-baseline':{type:'boolean'}, output:{type:'string'}, only:{type:'string',default:'all'},
+  'image-baseline':{type:'boolean'}, 'scan-baseline':{type:'boolean'}, 'navigation-baseline':{type:'boolean'}, output:{type:'string'}, only:{type:'string',default:'all'},
 }});
 const samples = Number(values.samples);
 assert(Number.isInteger(samples) && samples >= 1 && samples <= 1000);
-assert(['all','build','read','feed','activity','progress','dashboard','images','scan-login'].includes(values.only));
+assert(['all','build','read','feed','activity','progress','dashboard','images','scan-login','navigation'].includes(values.only));
 if (values.output && existsSync(values.output)) throw Error('choose a new output path');
 const enabled = name => values.only === 'all' || values.only === name;
 const host = '127.0.0.1';
@@ -295,6 +295,8 @@ async function drive(base) {
 }
 
 try {
+  const navigation=values.only==='navigation' ? await import('./navigation.mjs') : null;
+  if(values['navigation-baseline']) assert(navigation,'--navigation-baseline requires --only navigation');
   const scan=values.only==='scan-login' ? await import('./scan-login.mjs') : null;
   if(values['scan-baseline']) assert(scan,'--scan-baseline requires --only scan-login');
   if(scan) scan.configure(env,join(dir,'scan.json'),owner);
@@ -337,10 +339,13 @@ try {
     await res.arrayBuffer();
     assert.equal(res.status,status,route);
   }
-  if(scan || images){
+  if(scan || images || navigation){
     browser=await chromium.launch({channel:'chrome',headless:true,args:['--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1']});
     report.chrome=browser.version();
-    if(scan) report.scanLogin=await scan.measure({browser,base,samples,baseline:values['scan-baseline']});
+    if(navigation) report.navigation=await navigation.measure({browser,base,db,token,samples,baseline:values['navigation-baseline'],
+      other:jwt.sign({userId:course,username:'other',wechatAppId:'demo'},secret,{expiresIn:'1h'}),
+      otherApp:jwt.sign({userId:owner,username:'second',wechatAppId:'other'},secret,{expiresIn:'1h'})});
+    else if(scan) report.scanLogin=await scan.measure({browser,base,samples,baseline:values['scan-baseline']});
     else report.images=await images.measureImages({browser,db,base,token,samples,release,sources:imageSources,baseline:values['image-baseline']});
   }else await drive(base);
   app.kill('SIGTERM');

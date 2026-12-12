@@ -33,6 +33,7 @@ export async function fixture(dir, db = new PGlite()) {
   const dashboard=existsSync(dir+'/migration/sql/010_home_versions.sql');
   if (dashboard) await installDashboard(db,dir);
   let dashboardSeeded=false;
+  let navigation;
   let feeds = [];
   const feedOrder = async () => (await db.query('select id,sort_number from feeds order by id')).rows;
   let students = 100;
@@ -51,6 +52,10 @@ export async function fixture(dir, db = new PGlite()) {
       await seedDashboard(db,owner,course,n);
       await this.activities(500);
       await db.exec("update activities set status='published' where sort_number%2=0");
+    },
+    async navigation(profile) {
+      if (profile) await this.dashboard(100);
+      navigation=profile;
     },
     async images() {
       await this.feeds(30);
@@ -96,6 +101,12 @@ export async function fixture(dir, db = new PGlite()) {
       if (req.method !== 'HEAD') counters.bytes += Buffer.byteLength(json);
       res.end(json);
     };
+    if(navigation){
+      await navigation.before(table,res);
+      if (table==='chapters_category' || table==='course_chapters' || table==='courses'){
+        return send(navigation.read(table,eq));
+      }
+    }
     let raw = '';
     for await (const chunk of req) raw += chunk;
     const body = raw ? JSON.parse(raw) : null;

@@ -4,6 +4,7 @@ import { Pager } from "@/components/dashboard/Pager";
 import { useDashboardPage } from "@/hooks/useDashboardPage";
 import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
+import { useDashboardSession } from "@/components/dashboard/DashboardSession";
 import { LazyImage } from "@/components/LazyImage";
 import type { HomeConfig, BrandItem, StudentItem, PhotoSlide, CuratorButton } from "@/types/home";
 import { defaultHomeConfig } from "@/types/home";
@@ -206,7 +207,8 @@ export function HomeConfigClient() {
   const [uploading, setUploading] = useState<UploadTarget | null>(null);
   const uploadTargetRef = useRef<UploadTarget | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [sessionUser, setSessionUser] = useState<{ userId: string; nickname?: string; username?: string; avatarUrl?: string } | null>(null);
+  const { userId } = useDashboardSession();
+  const [initialized, setInitialized] = useState(false);
   type ConfigVersion = { id: string; created_at: string; note?: string | null };
   const [preview, setPreview] = useState<HomeConfig | null>(null);
   const [versions, setVersions] = useState<ConfigVersion[]>([]);
@@ -237,27 +239,20 @@ export function HomeConfigClient() {
     const fetchAll = async () => {
       setLoading(true);
       try {
-        const [meRes, cfgRes, verRes] = await Promise.all([
-          fetch("/api/auth/me", { cache: "no-store", signal: controller.signal })
-            .then((r) => (r.ok ? r.json() : null))
-            .catch(() => null),
+        const [cfgRes, verRes] = await Promise.all([
           fetch("/api/home/config", { cache: "no-store", signal: controller.signal })
             .then(async r => { if (!r.ok) throw new Error("首页配置加载失败，请刷新重试"); return r.json(); }),
           fetch("/api/home/versions", { cache: "no-store", signal: controller.signal })
             .then(async r => { if (!r.ok) throw new Error("历史版本加载失败，请刷新重试"); return r.json(); }),
         ]);
         if (controller.signal.aborted) return;
-        if (!meRes || !meRes.userId) {
-          location.href = "/login";
-          return;
-        }
-        setSessionUser(meRes);
         const normalized = ensureDefaults({
           ...defaultHomeConfig,
           ...(cfgRes?.data || {}),
         } as HomeConfig);
         normalized.curators.buttons = normalizeCurators(normalized.curators?.buttons || []);
         setConfig(normalized);
+        setInitialized(true);
         setVersions(Array.isArray(verRes?.data) ? verRes.data : []);
       } catch (err) {
         if (!controller.signal.aborted) {
@@ -277,7 +272,7 @@ export function HomeConfigClient() {
   }, []);
 
   useEffect(() => {
-    if (!sessionUser?.userId) return;
+    if (!userId) return;
 
     const controller = new AbortController();
     const loadOnshowCourses = async () => {
@@ -319,7 +314,7 @@ export function HomeConfigClient() {
     return () => {
       controller.abort();
     };
-  }, [sessionUser?.userId]);
+  }, [userId]);
 
   useEffect(() => {
     const maxIndex = Math.max(0, config.photoWall.slides.length - 1);
@@ -518,7 +513,7 @@ export function HomeConfigClient() {
   };
 
   const versionAction = async (action: "save" | "create" | "apply" | "delete" | "preview" | "refresh", id?: string) => {
-    if (saving || !sessionUser) return;
+    if (saving || !initialized) return;
     if (action === "apply" && !confirm("应用此版本将替换当前配置和未保存的编辑，确认应用？")) return;
     if (action === "delete" && !confirm("确认删除此历史版本？")) return;
     const path = action === "save" ? "/api/home/config" : "/api/home/versions" +
@@ -675,7 +670,7 @@ export function HomeConfigClient() {
     };
   }, [loading]);
 
-  if (!loading && !sessionUser) return <p role="alert">{error || "请重新登录"}</p>;
+  if (!loading && !initialized) return <p role="alert">{error || "请重新登录"}</p>;
   if (loading) {
     return <div className="glass-panel shadow-border p-5 text-sm text-muted">加载中...</div>;
   }
