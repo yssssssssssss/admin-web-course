@@ -28,6 +28,52 @@ export function isWeChatConfigured(config: MiniAppConfig): boolean {
   return !!(config.appId && config.secret && config.apiUrl);
 }
 
+interface AccessToken {
+  value: string;
+  refreshAt: number;
+}
+
+// Only the server's WeChat credential is shared. Scenes and images belong to
+// individual login attempts, even when two selectors point to the same AppID.
+const tokens = new Map<string, AccessToken>();
+const refreshes = new Map<string, Promise<AccessToken>>();
+
+class TokenError extends Error {}
+
+async function requestToken(config: MiniAppConfig): Promise<AccessToken> {
+  const query = new URLSearchParams({
+    grant_type: 'client_credential', appid: config.appId, secret: config.secret,
+  });
+  const start = Date.now();
+  const response = await fetch(`https://api.weixin.qq.com/cgi-bin/token?${query}`, {
+    cache: 'no-store', signal: AbortSignal.timeout(10000),
+  });
+  const data = await response.json();
+  if (!response.ok || !isObjectRecord(data) || Number(data.errcode ?? 0) !== 0 ||
+      typeof data.access_token !== 'string' || !data.access_token.trim()) {
+    const code = Number(data?.errcode);
+    throw new TokenError(Number.isInteger(code) && code !== 0 ? `微信 Token 获取失败（${code}）` : '微信 Token 获取失败');
+  }
+  const ttl = Number(data.expires_in) * 1000;
+  const refreshAt = Number.isFinite(ttl) && ttl > 0 ? start + ttl - Math.min(300000, ttl / 10) : 0;
+  return { value: data.access_token, refreshAt };
+}
+
+function getToken(config: MiniAppConfig): Promise<AccessToken> {
+  const { appId } = config;
+  const current = tokens.get(appId);
+  if (current && current.refreshAt > Date.now()) return Promise.resolve(current);
+  const pending = refreshes.get(appId);
+  if (pending) return pending;
+  tokens.delete(appId);
+  const refresh = requestToken(config).then(token => {
+    if (token.refreshAt > Date.now()) tokens.set(appId, token);
+    return token;
+  }).finally(() => refreshes.delete(appId));
+  refreshes.set(appId, refresh);
+  return refresh;
+}
+
 // 生成小程序码（带详细错误信息）
 export async function generateMiniProgramQRCodeVerbose(
   scene: string,
@@ -42,44 +88,32 @@ export async function generateMiniProgramQRCodeVerbose(
     const page = process.env.WECHAT_SCAN_LOGIN_PAGE || 'pages/scan-login/scan-login';
     const checkPath = process.env.WECHAT_SCAN_LOGIN_CHECK_PATH === 'true';
 
-    // 1. 获取 access_token
-    const tokenUrl = `https://api.weixin.qq.com/cgi-bin/token?grant_type=client_credential&appid=${config.appId}&secret=${config.secret}`;
-    const tokenRes = await fetch(tokenUrl, { signal: AbortSignal.timeout(10000) });
-    const tokenData = await tokenRes.json();
+    const body = JSON.stringify({ scene, page, check_path: checkPath, env_version: envVersion, width: 280 });
+    for (let attempt = 0; ; attempt++) {
+      const token = await getToken(config);
+      const qrCodeUrl = `https://api.weixin.qq.com/wxa/getwxacodeunlimit?access_token=${encodeURIComponent(token.value)}`;
+      const response = await fetch(qrCodeUrl, {
+        method: 'POST', cache: 'no-store', signal: AbortSignal.timeout(10000),
+        headers: { 'Content-Type': 'application/json' }, body,
+      });
+      if (response.ok && response.headers.get('content-type')?.startsWith('image/')) {
+        const buffer = Buffer.from(await response.arrayBuffer());
+        if (buffer.length) return { success: true, buffer };
+        return { success: false, error: '微信未返回二维码图片' };
+      }
 
-    if (tokenData.errcode) {
-      console.error(`[WeChat] 获取 access_token 失败 (${config.id}):`, tokenData.errmsg);
-      return { success: false, error: `微信 Token 获取失败: ${tokenData.errmsg} (原因为:${tokenData.errcode})` };
-    }
-
-    const accessToken = tokenData.access_token;
-
-    // 2. 生成小程序码
-    const qrCodeUrl = `https://api.weixin.qq.com/wxa/getwxacodeunlimit?access_token=${accessToken}`;
-    const qrRes = await fetch(qrCodeUrl, {
-      method: 'POST',
-      signal: AbortSignal.timeout(10000),
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        scene: scene,
-        page,
-        check_path: checkPath,
-        env_version: envVersion,
-        width: 280
-      })
-    });
-
-    const contentType = qrRes.headers.get('content-type');
-    if (contentType && contentType.includes('image')) {
-      const arrayBuffer = await qrRes.arrayBuffer();
-      return { success: true, buffer: Buffer.from(arrayBuffer) };
-    } else {
-      const errorData = await qrRes.json();
-      console.error(`[WeChat] 生成小程序码失败 (${config.id}):`, errorData);
-      return { success: false, error: `微信二维码生成失败: ${errorData.errmsg || '未知错误'} (errcode: ${errorData.errcode})` };
+      const data = await response.json();
+      const code = Number(data?.errcode);
+      if (code === 40001 || code === 40014 || code === 42001) {
+        // A late rejection of the previous generation must not evict its replacement.
+        if (tokens.get(config.appId) === token) tokens.delete(config.appId);
+        if (attempt === 0) continue;
+      }
+      return { success: false, error: Number.isInteger(code) ? `微信二维码生成失败（${code}）` : '微信二维码生成失败' };
     }
   } catch (error) {
-    console.error(`[WeChat] 生成小程序码异常 (${config.id}):`, error);
+    // Network errors may include the full URL, including secret or access_token.
+    if (error instanceof TokenError) return { success: false, error: error.message };
     return { success: false, error: '生成二维码时发生异常，请检查网络或配置' };
   }
 }
