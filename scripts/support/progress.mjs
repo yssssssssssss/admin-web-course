@@ -7,6 +7,13 @@ export async function installProgress(db, dir) {
     create table users(user_id uuid primary key, user_name text, avatar_url text);
     create table course_chapters(id uuid primary key, course_id uuid references courses,
       title text, chapter_number real, chapter_group text);
+  `);
+  await installProgressTables(db,dir);
+  await db.exec(readFileSync(dir+'/migration/sql/005_learning_progress.sql', 'utf8'));
+}
+
+export async function installProgressTables(db, dir) {
+  await db.exec(`
     create table course_authorizations(id uuid primary key default gen_random_uuid(), course_id uuid references courses,
       user_id uuid references users, status text default 'active', start_date date, end_date date,
       created_at timestamptz default now());
@@ -16,8 +23,7 @@ export async function installProgress(db, dir) {
     create index on course_authorizations(end_date);
   `);
   await db.exec(readFileSync(dir+'/docs/learning-progress.sql', 'utf8'));
-  await db.exec('grant select on all tables in schema public to service_role');
-  await db.exec(readFileSync(dir+'/migration/sql/005_learning_progress.sql', 'utf8'));
+  await db.exec('grant select on courses, users, course_chapters, course_authorizations, course_learning_progress to service_role');
 }
 
 export async function seedProgress(db, course, owner, n) {
