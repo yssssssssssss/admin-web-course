@@ -14,7 +14,7 @@ import jwt from 'jsonwebtoken';
 import {build} from './build.mjs';
 import {checkDashboardConcurrency,checkDashboardUI} from './dashboard.mjs';
 import {checkFeedConcurrency} from './feed-concurrency.mjs';
-import {checkFeedUI} from './feed-ui.mjs';
+import {checkFeedUI,measureFeedSave} from './feed-ui.mjs';
 import {category,feedId} from '../support/feeds.mjs';
 import {checkProgressUI} from './progress-ui.mjs';
 import {localPostgres} from './postgres.mjs';
@@ -26,7 +26,7 @@ const {values} = parseArgs({options:{
 }});
 const samples = Number(values.samples);
 assert(Number.isInteger(samples) && samples >= 1 && samples <= 1000);
-assert(['all','build','read','feed','activity','progress','dashboard','images','scan-login','navigation'].includes(values.only));
+assert(['all','build','read','feed','feed-save','activity','progress','dashboard','images','scan-login','navigation'].includes(values.only));
 if (values.output && existsSync(values.output)) throw Error('choose a new output path');
 const enabled = name => values.only === 'all' || values.only === name;
 const host = '127.0.0.1';
@@ -210,7 +210,7 @@ async function drive(base) {
   }
   const checkFeed = enabled('feed') && db.feedPages;
   const checkUI = db.progressSQL && (enabled('progress') || enabled('read'));
-  if (enabled('activity') || checkUI || checkFeed || checkDashboard) {
+  if (enabled('activity') || enabled('feed-save') || checkUI || checkFeed || checkDashboard) {
     browser = await chromium.launch({channel:'chrome',headless:true});
     report.chrome = browser.version();
     const context = await browser.newContext({serviceWorkers:'block'});
@@ -228,6 +228,7 @@ async function drive(base) {
       await db.configure.feeds(1005);
       report.feedUI = await checkFeedUI(page,base);
     }
+    if (enabled('feed-save')) await measureFeedSave(page,base,db,measure);
     if(checkDashboard){
       await db.configure.dashboard(1005);
       report.dashboardUI=await checkDashboardUI(page,base,course);

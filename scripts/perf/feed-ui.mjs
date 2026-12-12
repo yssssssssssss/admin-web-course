@@ -85,3 +85,53 @@ export async function checkFeedUI(page,base) {
   page.off('request',observe);
   return {reads,manualDrag:true,conflictRollback:true,uploadAttempts,appendedAt:1006,batchTargets:submitted.length};
 }
+
+// Restore the same initial ordering before every sample. Page expansion and
+// dragstart are preparation, timing starts at drop and ends on confirmation.
+export async function measureFeedSave(page,base,db,measure) {
+  const items=page.locator('[data-type=feed]');
+  const count=500;
+  const setup=async()=>{
+    await db.configure.feeds(count);
+    await page.goto(base+'/feeds');
+    await page.getByRole('heading',{name:'Fixture',exact:true}).click();
+    if(db.feedPages){
+      await page.getByRole('button',{name:'手动排序',exact:true}).click();
+      await page.locator('[data-type=feed][draggable=true]').nth(29).waitFor();
+      for(let n=30;n<count;n+=30){
+        await page.getByRole('button',{name:/加载更多/}).click();
+        await items.nth(Math.min(count,n+30)-1).waitFor({state:'attached'});
+      }
+    }
+    await items.nth(count-1).waitFor({state:'attached'});
+    assert.equal(await items.first().getAttribute('data-id'),feedId(1));
+    assert.equal(await items.last().getAttribute('data-id'),feedId(count));
+  };
+  await measure('feed-drag-500',setup,async()=>{
+    const transfer=await page.evaluateHandle(()=>new DataTransfer());
+    const writes=[];
+    const capture=r=>{if(r.method()==='PATCH' && r.url()===base+'/api/feeds') writes.push(r);};
+    page.on('request',capture);
+    try {
+      await items.first().dispatchEvent('dragstart',{dataTransfer:transfer});
+      const saving=page.waitForResponse(r=>r.url()===base+'/api/feeds' && r.request().method()==='PATCH');
+      const start=performance.now();
+      await items.last().dispatchEvent('drop',{dataTransfer:transfer,clientY:1000000});
+      const response=await saving;
+      await response.finished();
+      const ms=Math.round((performance.now()-start)*100)/100;
+      assert.equal(response.status(),200);
+      await page.getByText(db.feedPages?'已保存手动排序':'排序更新成功',{exact:true}).waitFor();
+      const uiMs=Math.round((performance.now()-start)*100)/100;
+      assert.equal(writes.length,1);
+      assert.equal(await items.last().getAttribute('data-id'),feedId(1));
+      const order=await db.feedOrder();
+      assert.equal(order.length,count);
+      assert(order.every((row,i)=>row.sort_number===(i||count)));
+      return {ms,uiMs,writes:writes.length,httpCalls:writes.length};
+    } finally {
+      page.off('request',capture);
+      await transfer.dispose();
+    }
+  });
+}
