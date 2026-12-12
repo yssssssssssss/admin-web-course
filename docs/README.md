@@ -207,12 +207,17 @@ src/
 - `GET /api/download?fileId=...` 校验登录、课程及小程序归属后跳转至有效期 300 秒的 VOD MP4 地址。旧 `url` 必须精确命中已登记章节，并匹配腾讯云返回的资源。自定义文件名不再透传，下载行为由 CDN 的响应头控制。
   - 只在专用下载域名已启用[腾讯云点播 Key 防盗链](https://cloud.tencent.com/document/product/266/14047)后配置 `TENCENT_VOD_DOWNLOAD_HOST` 和 `TENCENT_VOD_DOWNLOAD_KEY`。域名须匹配媒体接口返回的 HTTPS 地址，媒体应独占目录。不要直接切换现有播放域名的策略。未配置返回 503，不回退到原代理。
 
+### 学习进度 API
+- `GET /api/learning-progress/courses` 获取可见课程。
+- `GET /api/courses/[courseId]/learning-progress` 返回课程汇总及学生列表。参数 `q` 仅筛选学生，`page` 从 1 开始，`pageSize` 默认 20，最多 100。
+- `GET /api/courses/[courseId]/users/[userId]/learning-progress` 获取单个学生的章节明细。概览和明细都依据最新一条课程授权判断有效性。
+
 ### 动态内容相关 API
-- `GET /api/feeds` - 获取动态内容列表
-- `GET /api/feeds/[id]` - 获取单个动态内容
-- `GET /api/feeds/categories` - 获取动态内容分类
-- `GET /api/feeds/categories/[id]` - 获取单个动态内容分类
-- `POST /api/feeds/sort` - 动态内容排序
+- `GET /api/feeds?view=summary` 获取分类、数量和排序异常标记。
+- `GET /api/feeds?view=recent&categoryId=...` 返回最近分析的 30 条摘要，手动排序改用 `view=manual`。下一页传入已加载数量 `offset` 和返回的 `version`。409 时重新加载首批。
+- `GET /api/feeds?view=detail&categoryId=...&id=...` 获取含提示词的单条详情。全分类待分析 ID 使用 `view=targets` 与 `categoryId` 获取。
+- `PATCH /api/feeds` 通过 `action=move`、`categoryId`、`id`、`targetId`、`after` 和手动视图的 `version` 保存移动。排序修复用 `action=repair` 和 `categoryId`。上架状态提交 `id` 和 `status`。旧 GET 写入接口已关闭。
+- `POST /api/feeds` 使用 `action=append`、`category_id` 和 `img_url` 追加图片。批量分析通过 `POST /api/feeds/analyze` 提交 `feedId`、`batchCategory` 和 `force`，需要先核对[数据库依赖和异常处理](./performance/P05-P08.md)。
 
 ### 首页配置相关 API
 - `GET /api/home/config` - 获取首页配置

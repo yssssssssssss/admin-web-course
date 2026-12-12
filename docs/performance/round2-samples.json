@@ -1,0 +1,430 @@
+{
+  "ltsfeed": {
+    "commit": "0305d3df06ba563fb7907afc77a9d107930119ce",
+    "node": "v22.23.5",
+    "next": "16.0.10",
+    "platform": "darwin-arm64",
+    "database": "postgres (PostgreSQL) 17.12",
+    "concurrency": 1,
+    "samples": 20,
+    "fixtureErrors": 0,
+    "scenarios": {
+      "feed-patch-500": {
+        "summary": {
+          "firstMs": 219.72,
+          "p50": 87.31,
+          "valid": true,
+          "p95": 132.64,
+          "restCalls": 502,
+          "restBytes": 130394
+        },
+        "first": {
+          "ms": 219.72,
+          "bytes": 30,
+          "restCalls": 502,
+          "restBytes": 130394
+        },
+        "ms": [
+          145.87,
+          132.64,
+          117.01,
+          112.41,
+          118.65,
+          94.56,
+          90.79,
+          88.66,
+          87.69,
+          87.31,
+          82.91,
+          91.74,
+          81.78,
+          81.09,
+          81.57,
+          80.82,
+          80.57,
+          81.23,
+          79.83,
+          84.55
+        ]
+      }
+    }
+  },
+  "finalfeed": {
+    "commit": "228f0c272350f469fa9dc69525a71a83dc0ed232",
+    "node": "v22.23.5",
+    "next": "16.0.10",
+    "platform": "darwin-arm64",
+    "database": "postgres (PostgreSQL) 17.12",
+    "concurrency": 1,
+    "samples": 20,
+    "chrome": "159.0.8154.58",
+    "fixtureErrors": 0,
+    "feedUI": {
+      "reads": [
+        "summary",
+        "recent",
+        "manual",
+        "manual",
+        "detail",
+        "summary",
+        "recent",
+        "manual",
+        "manual",
+        "summary",
+        "manual",
+        "summary",
+        "manual",
+        "targets",
+        "summary",
+        "manual"
+      ],
+      "manualDrag": true,
+      "conflictRollback": true,
+      "uploadAttempts": 2,
+      "appendedAt": 1006,
+      "batchTargets": 1
+    },
+    "feedConcurrency": {
+      "staleMoveRejected": true,
+      "appendConflict": true,
+      "deleteConflict": true,
+      "claims": 1
+    },
+    "scenarios": {
+      "feed-patch-500": {
+        "summary": {
+          "firstMs": 15.12,
+          "p50": 15.49,
+          "valid": true,
+          "p95": 17.07,
+          "restCalls": 1,
+          "restBytes": 75
+        },
+        "first": {
+          "ms": 15.12,
+          "bytes": 75,
+          "restCalls": 1,
+          "restBytes": 75
+        },
+        "ms": [
+          5.9,
+          5.24,
+          5.42,
+          6.54,
+          17.41,
+          16.19,
+          16.07,
+          17.07,
+          15.94,
+          15.62,
+          15.53,
+          15.23,
+          15.32,
+          15.62,
+          15.49,
+          15.29,
+          16.29,
+          15.68,
+          15.29,
+          15.24
+        ]
+      },
+      "feed-summary": {
+        "summary": {
+          "firstMs": 1.9,
+          "p50": 1.19,
+          "valid": true,
+          "p95": 1.36,
+          "restCalls": 1,
+          "restBytes": 146
+        },
+        "first": {
+          "ms": 1.9,
+          "bytes": 146,
+          "restCalls": 1,
+          "restBytes": 146
+        },
+        "ms": [
+          1.24,
+          1.22,
+          1.48,
+          1.27,
+          1.2,
+          1.36,
+          1.15,
+          1.23,
+          1.17,
+          1.14,
+          1.18,
+          1.14,
+          1.11,
+          1.03,
+          1.16,
+          1.24,
+          1.08,
+          1.22,
+          1.22,
+          1.19
+        ]
+      },
+      "feed-recent": {
+        "summary": {
+          "firstMs": 2.17,
+          "p50": 1.72,
+          "valid": true,
+          "p95": 1.88,
+          "restCalls": 1,
+          "restBytes": 7970
+        },
+        "first": {
+          "ms": 2.17,
+          "bytes": 7970,
+          "restCalls": 1,
+          "restBytes": 7970
+        },
+        "ms": [
+          1.83,
+          1.82,
+          1.86,
+          1.83,
+          1.93,
+          1.75,
+          1.69,
+          1.72,
+          1.69,
+          1.67,
+          1.59,
+          1.71,
+          1.69,
+          1.63,
+          1.74,
+          1.78,
+          1.88,
+          1.64,
+          1.64,
+          1.72
+        ]
+      },
+      "feed-move-500": {
+        "summary": {
+          "firstMs": 14.94,
+          "p50": 14.52,
+          "valid": true,
+          "p95": 14.92,
+          "restCalls": 1,
+          "restBytes": 75
+        },
+        "first": {
+          "ms": 14.94,
+          "bytes": 75,
+          "restCalls": 1,
+          "restBytes": 75
+        },
+        "ms": [
+          14.59,
+          14.51,
+          14.6,
+          14.59,
+          14.48,
+          14.43,
+          14.42,
+          14.67,
+          14.47,
+          14.44,
+          14.52,
+          14.37,
+          14.55,
+          14.43,
+          14.63,
+          14.6,
+          14.42,
+          15.21,
+          14.63,
+          14.92
+        ]
+      }
+    }
+  },
+  "finalprogress": {
+    "commit": "228f0c272350f469fa9dc69525a71a83dc0ed232",
+    "node": "v22.23.5",
+    "next": "16.0.10",
+    "platform": "darwin-arm64",
+    "database": "postgres (PostgreSQL) 17.12",
+    "concurrency": 1,
+    "samples": 20,
+    "chrome": "159.0.8154.58",
+    "fixtureErrors": 0,
+    "progressUI": {
+      "searches": [
+        [
+          "S-9",
+          "1"
+        ]
+      ],
+      "detailCancelled": true
+    },
+    "progressSearch": true,
+    "scenarios": {
+      "progress-20": {
+        "summary": {
+          "firstMs": 14.06,
+          "p50": 1.74,
+          "valid": true,
+          "p95": 4.63,
+          "restCalls": 1,
+          "restBytes": 4153
+        },
+        "first": {
+          "ms": 14.06,
+          "bytes": 4153,
+          "correct": true,
+          "expected": {
+            "totalVideos": 100,
+            "totalStudents": 20,
+            "startedStudents": 20,
+            "completedVideos": 1000,
+            "averagePercent": 50
+          },
+          "observed": {
+            "totalVideos": 100,
+            "totalStudents": 20,
+            "averagePercent": 50,
+            "completedVideos": 1000,
+            "startedStudents": 20
+          },
+          "restCalls": 1,
+          "restBytes": 4153
+        },
+        "ms": [
+          4.63,
+          3.86,
+          3.71,
+          3.97,
+          3.25,
+          2.44,
+          9.87,
+          4.33,
+          2.12,
+          1.7,
+          1.76,
+          1.54,
+          1.74,
+          1.43,
+          1.45,
+          1.71,
+          1.44,
+          1.49,
+          1.55,
+          1.41
+        ]
+      },
+      "progress-100": {
+        "summary": {
+          "firstMs": 3.51,
+          "p50": 2.1,
+          "valid": true,
+          "p95": 2.4,
+          "restCalls": 1,
+          "restBytes": 4156
+        },
+        "first": {
+          "ms": 3.51,
+          "bytes": 4156,
+          "correct": true,
+          "expected": {
+            "totalVideos": 100,
+            "totalStudents": 100,
+            "startedStudents": 100,
+            "completedVideos": 5000,
+            "averagePercent": 50
+          },
+          "observed": {
+            "totalVideos": 100,
+            "totalStudents": 100,
+            "averagePercent": 50,
+            "completedVideos": 5000,
+            "startedStudents": 100
+          },
+          "restCalls": 1,
+          "restBytes": 4156
+        },
+        "ms": [
+          2.48,
+          2.1,
+          2.07,
+          1.98,
+          1.97,
+          2.24,
+          2.22,
+          2.27,
+          2.18,
+          2.05,
+          2.4,
+          2.32,
+          2.1,
+          1.9,
+          2.11,
+          2.12,
+          1.96,
+          1.97,
+          2.02,
+          1.92
+        ]
+      },
+      "progress-10000": {
+        "summary": {
+          "firstMs": 71.64,
+          "p50": 69.2,
+          "valid": true,
+          "p95": 70.57,
+          "restCalls": 1,
+          "restBytes": 4166
+        },
+        "first": {
+          "ms": 71.64,
+          "bytes": 4166,
+          "correct": true,
+          "expected": {
+            "totalVideos": 100,
+            "totalStudents": 10000,
+            "startedStudents": 10000,
+            "completedVideos": 500000,
+            "averagePercent": 50
+          },
+          "observed": {
+            "totalVideos": 100,
+            "totalStudents": 10000,
+            "averagePercent": 50,
+            "completedVideos": 500000,
+            "startedStudents": 10000
+          },
+          "restCalls": 1,
+          "restBytes": 4166
+        },
+        "ms": [
+          70.57,
+          71.1,
+          69.01,
+          69.87,
+          69.14,
+          69.28,
+          69.19,
+          69.45,
+          69.03,
+          69.25,
+          69.38,
+          69.34,
+          69.05,
+          68.98,
+          68.77,
+          69.31,
+          69.01,
+          68.81,
+          69.2,
+          69.31
+        ]
+      }
+    }
+  }
+}
