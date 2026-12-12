@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 
 // 定义用户数据类型
 interface User {
   user_id: string;
+  version: string;
   user_name: string;
   phone?: string;
   avatar_url?: string;
@@ -18,12 +19,12 @@ interface Course {
 
 // 定义组件属性类型
 interface CourseAuthorizationModalProps {
-  isOpen: boolean;
+  saving: boolean;
   onClose: () => void;
-  onSubmit: (authorizationData: any) => void;
+  onSubmit: (authorizationData: { courses: string[]; expected: Record<string, string | null>; start_date: string; end_date: string | null }) => void;
   user: User; // 真实用户数据
   courses: Course[]; // 真实课程数据
-  selectedCourseId?: string; // 当前选中的课程ID（可选）
+  selectedCourseId: string;
 }
 
 /**
@@ -31,7 +32,7 @@ interface CourseAuthorizationModalProps {
  * 为客户用户配置课程授权，包括选择课程和设置授权时间范围
  */
 export const CourseAuthorizationModal: React.FC<CourseAuthorizationModalProps> = ({ 
-  isOpen, 
+  saving,
   onClose, 
   onSubmit,
   user,
@@ -43,8 +44,23 @@ export const CourseAuthorizationModal: React.FC<CourseAuthorizationModalProps> =
   const [endDate, setEndDate] = useState<string | null>(null);
   const [errors, setErrors] = useState<{ start_date?: string; end_date?: string }>({});
 
-  // 如果模态框未打开，不渲染
-  if (!isOpen) return null;
+  const [selected, setSelected] = useState([selectedCourseId]);
+  const [versions, setVersions] = useState<Record<string, string>>();
+  const [loadError, setLoadError] = useState('');
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch(`/api/courses/${selectedCourseId}/users/${user.user_id}/authorizations`, {
+      cache: 'no-store', signal: controller.signal,
+    }).then(async res => {
+      const body = await res.json();
+      if (!res.ok) throw new Error(body.error || '授权读取失败');
+      if (body.versions?.[selectedCourseId] !== user.version) throw new Error('当前授权已变化，请刷新后重试');
+      if (!controller.signal.aborted) setVersions(body.versions);
+    }).catch(e => {
+      if (!controller.signal.aborted) setLoadError(e instanceof Error ? e.message : '授权读取失败');
+    });
+    return () => controller.abort();
+  }, [selectedCourseId, user.user_id, user.version]);
 
   // 使用传入的真实用户数据
   const currentUser = user;
@@ -67,7 +83,7 @@ export const CourseAuthorizationModal: React.FC<CourseAuthorizationModalProps> =
     // 如果结束日期早于开始日期，自动清空结束日期
     if (endDate && endDate < finalStartDate) {
       setEndDate(null);
-      setErrors(prev => ({ ...prev, end_date: '结束日期必须晚于开始日期' }));
+      setErrors(prev => ({ ...prev, end_date: '结束日期不能早于开始日期' }));
     }
   };
 
@@ -83,9 +99,9 @@ export const CourseAuthorizationModal: React.FC<CourseAuthorizationModalProps> =
     const currentDate = new Date().toISOString().split('T')[0];
     const finalStartDate = startDate || currentDate;
     
-    // 验证结束日期必须晚于开始日期
+    // 验证结束日期不能早于开始日期
     if (value && value < finalStartDate) {
-      setErrors(prev => ({ ...prev, end_date: '结束日期必须晚于开始日期' }));
+      setErrors(prev => ({ ...prev, end_date: '结束日期不能早于开始日期' }));
     }
   };
 
@@ -100,9 +116,9 @@ export const CourseAuthorizationModal: React.FC<CourseAuthorizationModalProps> =
     const currentDate = new Date().toISOString().split('T')[0];
     const finalStartDate = startDate || currentDate;
     
-    // 验证结束日期必须晚于开始日期
+    // 验证结束日期不能早于开始日期
     if (endDate && endDate < finalStartDate) {
-      newErrors.end_date = '结束日期必须晚于开始日期';
+      newErrors.end_date = '结束日期不能早于开始日期';
     }
     
     if (Object.keys(newErrors).length > 0) {
@@ -113,14 +129,14 @@ export const CourseAuthorizationModal: React.FC<CourseAuthorizationModalProps> =
     // 设置默认值
     const finalEndDate = endDate || null;
     
+    if (!versions || saving) return;
     const authorizationData = {
-      user_id: currentUser.user_id,
-      courses: [selectedCourseId!],
+      courses: selected,
+      expected: Object.fromEntries(selected.map(id => [id, versions[id] ?? null])),
       start_date: finalStartDate,
       end_date: finalEndDate
     };
     
-    console.log('授权配置:', authorizationData);
     onSubmit(authorizationData);
   };
 
@@ -145,7 +161,7 @@ export const CourseAuthorizationModal: React.FC<CourseAuthorizationModalProps> =
       onKeyDown={handleKeyDown}
       tabIndex={0}
     >
-      <div className="bg-slate-800 text-white rounded-xl p-6 w-full max-w-2xl shadow-2xl">
+      <div className="bg-slate-800 text-white rounded-xl p-6 w-full max-w-2xl shadow-2xl max-h-[90vh] overflow-y-auto">
         <div className="flex justify-between items-center mb-4 border-b border-slate-700 pb-4">
           <h3 className="text-xl font-semibold text-white">课程授权配置</h3>
           <button 
@@ -222,6 +238,24 @@ export const CourseAuthorizationModal: React.FC<CourseAuthorizationModalProps> =
               )}
             </div>
             
+            {loadError && <p role="alert" className="text-red-300">{loadError}</p>}
+            {courses.length > 1 && (
+              <fieldset disabled={!versions || saving}>
+                <legend className="text-sm font-medium">同时授权其他课程（可选）</legend>
+                <p className="my-2 text-xs text-slate-300">所选课程将统一使用下方有效期，覆盖已有授权。未勾选的课程保持原样。</p>
+                <div className="max-h-32 overflow-y-auto">
+                  {courses.filter(c => c.course_id !== selectedCourseId).map(c => (
+                    <label key={c.course_id} className="flex items-center gap-2 py-1 text-sm">
+                      <input type="checkbox" checked={selected.includes(c.course_id)}
+                        onChange={e => setSelected(e.target.checked
+                          ? [...selected, c.course_id] : selected.filter(id => id !== c.course_id))} />
+                      {c.title}{versions?.[c.course_id] && '（已有记录）'}
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+            )}
+
             {/* 授权时间范围 */}
             <div>
               <h4 className="text-sm font-medium text-slate-300 mb-3">授权时间范围</h4>
@@ -256,7 +290,7 @@ export const CourseAuthorizationModal: React.FC<CourseAuthorizationModalProps> =
               
               {/* 授权时长提示 */}
               <div className="mt-2 text-xs text-slate-400">
-                授权时长：{endDate ? `${Math.ceil((new Date(endDate).getTime() - new Date(startDate || new Date().toISOString().split('T')[0]).getTime()) / (1000 * 60 * 60 * 24))} 天` : '永久有效'}
+                按 UTC 日期计算，含起止日。{endDate ? `共 ${1 + Math.ceil((new Date(endDate).getTime() - new Date(startDate || new Date().toISOString().split('T')[0]).getTime()) / (1000 * 60 * 60 * 24))} 天` : '永久有效'}
               </div>
             </div>
           </div>
@@ -271,10 +305,10 @@ export const CourseAuthorizationModal: React.FC<CourseAuthorizationModalProps> =
               取消
             </button>
             <button 
-              type="submit" 
+              type="submit" disabled={!versions || saving}
               className="px-5 py-2.5 rounded-lg bg-gradient-to-r from-blue-600 to-indigo-600 text-white font-medium hover:from-blue-500 hover:to-indigo-500 transition-all shadow hover:shadow-md"
             >
-              保存授权
+              {saving ? "保存中…" : "保存授权"}
             </button>
           </div>
         </form>

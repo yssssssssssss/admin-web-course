@@ -22,22 +22,6 @@ export type CaseRecord = {
 
 const table = "cases";
 
-/**
- * 获取用户的案例列表（按用户隔离）
- */
-export const listCases = async (userId: string) => {
-  const supabase = getSupabaseServiceClient();
-  const { data, error } = await supabase
-    .from(table)
-    .select("*")
-    .eq("target_user_id", userId)
-    .order("created_at", { ascending: false });
-  if (error) throw new Error(`获取案例列表失败: ${error.message}`);
-
-  const cases = data as CaseRecord[];
-  return sortCases(cases);
-};
-
 const sortCases = (cases: CaseRecord[]) => {
   return cases.sort((a, b) => {
     if (a.is_pinned && !b.is_pinned) return -1;
@@ -70,18 +54,11 @@ export const listAllCases = async () => {
 /**
  * 获取案例详情（验证归属权）
  */
-export const getCaseById = async (id: string, userId?: string) => {
-  const supabase = getSupabaseServiceClient();
-  const query = supabase.from(table).select("*").eq("id", id);
-
-  // 如果提供了 userId，验证归属权
-  if (userId) {
-    query.eq("target_user_id", userId);
-  }
-
-  const { data, error } = await query.single();
-  if (error) throw new Error(`获取案例详情失败: ${error.message}`);
-  return data as CaseRecord;
+export const getCaseById = async (id: string, userId: string) => {
+  const { data, error } = await getSupabaseServiceClient().from(table).select('*')
+    .eq('id', id).eq('target_user_id', userId).maybeSingle();
+  if (error) throw new Error('获取案例详情失败');
+  return data as CaseRecord | null;
 };
 
 export const updateCaseById = async (id: string, payload: Partial<CaseRecord>) => {

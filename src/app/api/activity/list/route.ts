@@ -1,18 +1,12 @@
-import { NextResponse } from "next/server";
-import { listActivities } from "@/lib/services/community";
-import { getSessionUser } from "@/lib/server-session";
+import { getSessionUser } from '@/lib/server-session';
+import { dashboardRpc, pageArgs, privateJson } from '@/lib/dashboard-api';
 
-export async function GET() {
+export async function GET(request: Request) {
   const session = await getSessionUser();
-  if (!session) {
-    return NextResponse.json({ error: "未登录" }, { status: 401 });
-  }
-
-  try {
-    const data = await listActivities(session.userId); // 传递user_id参数，只返回当前用户的活动
-    return NextResponse.json({ data });
-  } catch (error) {
-    console.error("[ACTIVITY LIST] error", error);
-    return NextResponse.json({ error: "获取活动列表失败" }, { status: 500 });
-  }
+  if (!session) return privateJson({ error: '未登录' }, 401);
+  const page = pageArgs(request);
+  if (!page) return privateJson({ error: '分页参数无效' }, 400);
+  return dashboardRpc('dashboard_activities', {
+    p_actor: session.userId, ...page, p_published: new URL(request.url).searchParams.get('published') === '1',
+  }, request.signal);
 }

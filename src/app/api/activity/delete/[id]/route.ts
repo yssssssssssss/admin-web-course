@@ -12,7 +12,9 @@ export async function POST(request: NextRequest, { params }: Params) {
   }
 
   try {
-    await deleteActivity(resolved.id);
+    if (!await deleteActivity(session.userId, resolved.id)) {
+      return NextResponse.json({ error: "活动不存在" }, { status: 404 });
+    }
     return NextResponse.json({ success: true });
   } catch (error) {
     console.error("[ACTIVITY DELETE] error", error);

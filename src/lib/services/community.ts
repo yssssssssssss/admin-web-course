@@ -17,50 +17,11 @@ export type Activity = {
 
 const table = "activities";
 
-export const listActivities = async (userId: string): Promise<Activity[]> => {
-  const supabase = getSupabaseServiceClient();
-  const { data, error } = await supabase
-    .from(table)
-    .select("*")
-    .eq("user_id", userId) // 添加user_id过滤，只返回当前用户的活动
-    .order("sort_number", { ascending: true, nullsFirst: false })
-    .order("created_at", { ascending: false });
-
-  if (error) {
-    throw new Error(`获取活动列表失败: ${error.message}`);
-  }
-
-  return data as Activity[];
-};
-
 export const createActivity = async (payload: Activity) => {
-  // 参数验证
-  if (!payload || typeof payload !== "object") {
-    throw new Error("创建活动失败: 无效的活动数据");
-  }
-  
-  if (!payload.title || typeof payload.title !== "string" || payload.title.trim() === "") {
-    throw new Error("创建活动失败: 活动标题不能为空");
-  }
-  
-  if (!payload.user_id || typeof payload.user_id !== "string") {
-    throw new Error("创建活动失败: 用户ID不能为空");
-  }
-  
-  // 记录创建前的日志
-  console.log(`[COMMUNITY SERVICE] Creating activity for user ${payload.user_id}, title: ${payload.title}`);
-  
-  const supabase = getSupabaseServiceClient();
-  const { data, error } = await supabase.from(table).insert(payload).select("*").single();
-  
-  if (error) {
-    console.error(`[COMMUNITY SERVICE] Create activity error:`, error);
-    throw new Error(`创建活动失败: ${error.message} - 错误码: ${error.code}`);
-  }
-  
-  // 记录创建成功的日志
-  console.log(`[COMMUNITY SERVICE] Created activity successfully: ${data.id}`);
-  
+  const { data, error } = await getSupabaseServiceClient().rpc('append_activity', {
+    p_actor: payload.user_id, p_item: payload,
+  });
+  if (error || !data) throw new Error('创建活动失败');
   return data as Activity;
 };
 
@@ -96,31 +57,12 @@ export const updateActivity = async (userId: string, id: string, payload: Partia
   return data as Activity;
 };
 
-export const deleteActivity = async (id: string) => {
-  const supabase = getSupabaseServiceClient();
-  
-  try {
-    // 1. 先删除关联的活动详情数据
-    console.log(`开始删除活动详情，活动ID: ${id}`);
-    const deleteCommunityResult = await supabase.from('community').delete().eq('activite_id', id);
-    if (deleteCommunityResult.error) {
-      throw new Error(`删除活动详情失败: ${deleteCommunityResult.error.message}`);
-    }
-    console.log(`活动详情删除成功，影响行数: ${deleteCommunityResult.count || 0}`);
-    
-    // 2. 再删除活动本身
-    console.log(`开始删除活动，活动ID: ${id}`);
-    const deleteActivityResult = await supabase.from('activities').delete().eq('id', id);
-    if (deleteActivityResult.error) {
-      throw new Error(`删除活动失败: ${deleteActivityResult.error.message}`);
-    }
-    console.log(`活动删除成功，影响行数: ${deleteActivityResult.count || 0}`);
-    
-    return true;
-  } catch (error) {
-    console.error(`删除活动失败: ${error instanceof Error ? error.message : '未知错误'}`);
-    throw error;
-  }
+export const deleteActivity = async (userId: string, id: string) => {
+  const { data, error } = await getSupabaseServiceClient().rpc('remove_activity', {
+    p_actor: userId, p_id: id,
+  });
+  if (error) throw new Error('删除活动失败');
+  return data === true;
 };
 
 export async function updateActivitySortOrder(

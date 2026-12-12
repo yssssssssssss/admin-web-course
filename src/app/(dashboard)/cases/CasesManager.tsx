@@ -1,8 +1,12 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import type { CaseRecord } from "@/lib/services/cases";
 import "quill/dist/quill.snow.css";
+import { useDashboardPage } from '@/hooks/useDashboardPage';
+import { Pager } from '@/components/dashboard/Pager';
+
+type CaseSummary = Pick<CaseRecord, 'id' | 'title' | 'content' | 'tags' | 'user_name' | 'user_avatar' | 'status' | 'is_pinned' | 'created_at' | 'updated_at'>;
 
 const emptyCase: CaseRecord = {
   title: "",
@@ -209,9 +213,9 @@ const CaseListItem = React.memo(({
   onPin,
   onUnpin
 }: {
-  item: CaseRecord;
-  onReview: (item: CaseRecord) => void;
-  onEdit: (item: CaseRecord) => void;
+  item: CaseSummary;
+  onReview: (item: CaseSummary) => void;
+  onEdit: (item: CaseSummary) => void;
   onPin: (id?: string) => void;
   onUnpin: (id?: string) => void;
 }) => {
@@ -723,34 +727,15 @@ const CaseDetailModal = ({
 };
 
 export function CasesManager() {
-  const [list, setList] = useState<CaseRecord[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { rows: paginatedList, loading, pagination, goTo, reload: fetchList, error: listError } =
+    useDashboardPage<CaseSummary>('/api/cases/list', 10);
+  const detailRequest = useRef<AbortController | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [editingCase, setEditingCase] = useState<CaseRecord | null>(null);
   const [isNewCase, setIsNewCase] = useState(false);
 
-  // 分页
-  const [currentPage, setCurrentPage] = useState(1);
-  const pageSize = 10;
-
-  const fetchList = useCallback(async () => {
-    setLoading(true);
-    try {
-      const res = await fetch("/api/cases/list");
-      if (!res.ok) throw new Error("获取列表失败");
-      const data = await res.json();
-      setList(data?.data || []);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "加载失败");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    fetchList();
-  }, [fetchList]);
+  useEffect(() => () => detailRequest.current?.abort(), [paginatedList]);
 
   const saveCase = useCallback(async (caseData: CaseRecord, status: 'draft' | 'published') => {
     setSaving(true);
@@ -785,7 +770,7 @@ export function CasesManager() {
       }
       setEditingCase(null);
       setIsNewCase(false);
-      await fetchList();
+      fetchList();
     } catch (err) {
       setError(err instanceof Error ? err.message : "保存失败");
     } finally {
@@ -800,7 +785,7 @@ export function CasesManager() {
       const res = await fetch(`/api/cases/delete/${id}`, { method: "POST" });
       if (!res.ok) throw new Error("删除失败");
       setEditingCase(null);
-      await fetchList();
+      fetchList();
     } catch (err) {
       setError(err instanceof Error ? err.message : "删除失败");
     }
@@ -815,7 +800,7 @@ export function CasesManager() {
         body: JSON.stringify({ action: 'pin' }),
       });
       if (!res.ok) throw new Error("置顶失败");
-      await fetchList();
+      fetchList();
     } catch (err) {
       setError(err instanceof Error ? err.message : "置顶失败");
     }
@@ -830,37 +815,40 @@ export function CasesManager() {
         body: JSON.stringify({ action: 'unpin' }),
       });
       if (!res.ok) throw new Error("取消置顶失败");
-      await fetchList();
+      fetchList();
     } catch (err) {
       setError(err instanceof Error ? err.message : "取消置顶失败");
     }
   }, [fetchList]);
 
-  const handleReview = useCallback((item: CaseRecord) => {
-    setEditingCase(item);
-    setIsNewCase(false);
-  }, []);
-
-  const handleEdit = useCallback((item: CaseRecord) => {
-    setEditingCase(item);
-    setIsNewCase(false);
+  const handleEdit = useCallback(async (item: CaseSummary) => {
+    if (!item.id) return;
+    detailRequest.current?.abort();
+    const controller = new AbortController();
+    detailRequest.current = controller;
+    setError(null);
+    try {
+      const response = await fetch(`/api/cases/${item.id}`, { signal: controller.signal, cache: 'no-store' });
+      const body = await response.json();
+      if (!response.ok || !body.data) throw new Error(body.error || '读取案例失败');
+      if (!controller.signal.aborted) {
+        setEditingCase(body.data);
+        setIsNewCase(false);
+      }
+    } catch (reason) {
+      if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : '读取案例失败');
+    }
   }, []);
 
   const handleNewCase = useCallback(() => {
+    detailRequest.current?.abort();
     setEditingCase(emptyCase);
     setIsNewCase(true);
   }, []);
 
-  // 分页数据
-  const totalPages = Math.ceil(list.length / pageSize);
-  const paginatedList = useMemo(() => {
-    const start = (currentPage - 1) * pageSize;
-    return list.slice(start, start + pageSize);
-  }, [list, currentPage, pageSize]);
-
   return (
     <div className="space-y-4">
-      {error && <div className="rounded-xl border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm text-red-100">{error}</div>}
+      {(error || listError) && <div role="alert" className="rounded-xl border border-red-500/40 bg-red-500/10 px-4 py-3 text-sm text-red-100">{error || listError}</div>}
 
       <div className="glass-panel shadow-border p-5">
         {/* 头部 */}
@@ -900,7 +888,7 @@ export function CasesManager() {
                   <CaseListItem
                     key={item.id}
                     item={item}
-                    onReview={handleReview}
+                    onReview={handleEdit}
                     onEdit={handleEdit}
                     onPin={pinCaseItem}
                     onUnpin={unpinCaseItem}
@@ -911,23 +899,7 @@ export function CasesManager() {
           </table>
         </div>
 
-        {/* 分页 */}
-        {totalPages > 1 && (
-          <div className="flex items-center justify-center gap-2 mt-4">
-            {Array.from({ length: totalPages }, (_, i) => i + 1).map((page) => (
-              <button
-                key={page}
-                className={`w-8 h-8 rounded text-sm ${page === currentPage
-                  ? 'bg-white/20 text-white'
-                  : 'text-muted hover:text-white'
-                  }`}
-                onClick={() => setCurrentPage(page)}
-              >
-                {page}
-              </button>
-            ))}
-          </div>
-        )}
+        <Pager pagination={pagination} onPage={goTo} disabled={saving} />
       </div>
 
       {/* 详情弹窗 */}

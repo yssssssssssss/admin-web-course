@@ -50,7 +50,7 @@ test('activity route takes actor from session and does one RPC with explicit con
   const db={rpc:async(...args)=>{rpcCalls.push(args);return result;}};
   const service=load('lib/services/community.ts',{'@/lib/supabase':{getSupabaseServiceClient:()=>db}});
   const {POST}=load('app/api/activity/sort/route.ts',{
-    '@/lib/services/community':service,'@/lib/course-access':{isUuid:id=>typeof id==='string' && id.length===36},
+    '@/lib/dashboard-api':{},'@/lib/services/community':service,'@/lib/course-access':{isUuid:id=>typeof id==='string' && id.length===36},
     '@/lib/server-session':{getSessionUser:async()=>user},
   });
   const ids=[c,a,b];

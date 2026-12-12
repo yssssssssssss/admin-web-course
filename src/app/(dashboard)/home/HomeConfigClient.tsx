@@ -1,5 +1,7 @@
 "use client";
 
+import { Pager } from "@/components/dashboard/Pager";
+import { useDashboardPage } from "@/hooks/useDashboardPage";
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import Image from "next/image";
@@ -206,6 +208,7 @@ export function HomeConfigClient() {
   const [error, setError] = useState<string | null>(null);
   const [sessionUser, setSessionUser] = useState<{ userId: string; nickname?: string; username?: string; avatarUrl?: string } | null>(null);
   type ConfigVersion = { id: string; created_at: string; note?: string | null };
+  const [preview, setPreview] = useState<HomeConfig | null>(null);
   const [versions, setVersions] = useState<ConfigVersion[]>([]);
   const [versionNote, setVersionNote] = useState<string>("");
   const [collapsed, setCollapsed] = useState({
@@ -223,8 +226,6 @@ export function HomeConfigClient() {
   const [onshowCourseOptions, setOnshowCourseOptions] = useState<OnshowCourseOption[]>([]);
   const [onshowCourseLoading, setOnshowCourseLoading] = useState(false);
   const [onshowCourseError, setOnshowCourseError] = useState<string | null>(null);
-  const [publishedActivityOptions, setPublishedActivityOptions] = useState<PublishedActivityOption[]>([]);
-  const [publishedActivityLoading, setPublishedActivityLoading] = useState(false);
   const [publishedActivityError, setPublishedActivityError] = useState<string | null>(null);
   const [selectedSlideIndex, setSelectedSlideIndex] = useState(0);
   const [featuredProductSource, setFeaturedProductSource] = useState<FeaturedProductSource>("course");
@@ -241,12 +242,11 @@ export function HomeConfigClient() {
             .then((r) => (r.ok ? r.json() : null))
             .catch(() => null),
           fetch("/api/home/config", { cache: "no-store", signal: controller.signal })
-            .then((r) => r.json())
-            .catch(() => ({ data: null })),
+            .then(async r => { if (!r.ok) throw new Error("首页配置加载失败，请刷新重试"); return r.json(); }),
           fetch("/api/home/versions", { cache: "no-store", signal: controller.signal })
-            .then((r) => (r.ok ? r.json() : { data: [] }))
-            .catch(() => ({ data: [] })),
+            .then(async r => { if (!r.ok) throw new Error("历史版本加载失败，请刷新重试"); return r.json(); }),
         ]);
+        if (controller.signal.aborted) return;
         if (!meRes || !meRes.userId) {
           location.href = "/login";
           return;
@@ -314,43 +314,8 @@ export function HomeConfigClient() {
       }
     };
 
-    const loadPublishedActivities = async () => {
-      setPublishedActivityError(null);
-      setPublishedActivityLoading(true);
-      try {
-        const res = await fetch("/api/activity/list", {
-          cache: "no-store",
-          signal: controller.signal,
-        });
-        const payload = await res.json().catch(() => null);
-        if (!res.ok) {
-          const message = typeof payload?.error === "string" ? payload.error : "加载圈子活动失败";
-          throw new Error(message);
-        }
-        const list = Array.isArray(payload?.data) ? payload.data : [];
-        const normalized: PublishedActivityOption[] = list
-          .filter((item: any) => item?.status === "published")
-          .map((item: any) => ({
-            id: typeof item?.id === "string" ? item.id : "",
-            title: typeof item?.title === "string" ? item.title : "",
-            description: buildActivitySummary(item?.start_at, item?.end_at, item?.location),
-            cover_url: typeof item?.cover_url === "string" ? item.cover_url : null,
-            jump_url: typeof item?.jump_url === "string" ? item.jump_url : "",
-          }))
-          .filter((item: PublishedActivityOption) => !!item.id);
+    void loadOnshowCourses();
 
-        if (controller.signal.aborted) return;
-        setPublishedActivityOptions(normalized);
-      } catch (err) {
-        if (controller.signal.aborted) return;
-        setPublishedActivityOptions([]);
-        setPublishedActivityError(err instanceof Error ? err.message : "加载圈子活动失败");
-      } finally {
-        if (!controller.signal.aborted) setPublishedActivityLoading(false);
-      }
-    };
-
-    void Promise.all([loadOnshowCourses(), loadPublishedActivities()]);
     return () => {
       controller.abort();
     };
@@ -360,6 +325,16 @@ export function HomeConfigClient() {
     const maxIndex = Math.max(0, config.photoWall.slides.length - 1);
     setSelectedSlideIndex((prev) => Math.min(prev, maxIndex));
   }, [config.photoWall.slides.length]);
+
+  const activityPage = useDashboardPage<{
+    id: string; title: string; start_at: string | null; end_at: string | null;
+    location: string | null; cover_url: string | null; jump_url: string | null;
+  }>(featuredProductSource === "activity" ? "/api/activity/list?published=1" : null);
+  const publishedActivityOptions = useMemo<PublishedActivityOption[]>(() =>
+    activityPage.rows.map(item => ({
+      id: item.id, title: item.title, cover_url: item.cover_url, jump_url: item.jump_url ?? "",
+      description: buildActivitySummary(item.start_at, item.end_at, item.location),
+    })), [activityPage.rows]);
 
   const featuredProductOptions = useMemo<FeaturedProductOption[]>(
     () =>
@@ -381,8 +356,8 @@ export function HomeConfigClient() {
     [featuredProductSource, onshowCourseOptions, publishedActivityOptions],
   );
 
-  const featuredProductLoading = featuredProductSource === "course" ? onshowCourseLoading : publishedActivityLoading;
-  const featuredProductError = featuredProductSource === "course" ? onshowCourseError : publishedActivityError;
+  const featuredProductLoading = featuredProductSource === "course" ? onshowCourseLoading : activityPage.loading;
+  const featuredProductError = featuredProductSource === "course" ? onshowCourseError : activityPage.error || publishedActivityError;
   const selectedFeaturedProduct = featuredProductOptions.find((item) => item.id === selectedProductId) || null;
 
   useEffect(() => {
@@ -542,21 +517,46 @@ export function HomeConfigClient() {
     }
   };
 
-  const handleSave = async () => {
+  const versionAction = async (action: "save" | "create" | "apply" | "delete" | "preview" | "refresh", id?: string) => {
+    if (saving || !sessionUser) return;
+    if (action === "apply" && !confirm("应用此版本将替换当前配置和未保存的编辑，确认应用？")) return;
+    if (action === "delete" && !confirm("确认删除此历史版本？")) return;
+    const path = action === "save" ? "/api/home/config" : "/api/home/versions" +
+      (id ? `/${id}` : "") + (action === "apply" || action === "delete" ? `/${action}` : "");
+    const read = action === "preview" || action === "refresh";
     setSaving(true);
     setError(null);
     try {
-      const response = await fetch("/api/home/config", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ config }),
+      const response = await fetch(path, read ? { cache: "no-store" } : {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          expectedVersion: config.versionId ?? null,
+          config: action === "save" || action === "create" ? config : undefined,
+          note: action === "create" ? versionNote : undefined,
+        }),
       });
-      if (!response.ok) {
-        throw new Error("保存失败");
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || "操作失败");
+      if (action === "refresh") {
+        setVersions(result.data);
+        setPreview(null);
+      } else if (action === "preview") {
+        setPreview(ensureDefaults(result.data));
+      } else {
+        setVersions(result.versions);
+        setPreview(null);
+        if (action === "apply") {
+          const next = ensureDefaults(result.data);
+          next.curators.buttons = normalizeCurators(next.curators.buttons);
+          setConfig(next);
+        } else if (action !== "delete") {
+          setConfig(prev => ({ ...prev, versionId: result.versionId }));
+          if (action === "create") setVersionNote("");
+          setSaveSuccessVisible(true);
+        }
       }
-      setSaveSuccessVisible(true);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "保存失败");
+      setError(err instanceof Error ? err.message : "操作失败");
     } finally {
       setSaving(false);
     }
@@ -572,7 +572,7 @@ export function HomeConfigClient() {
 
   const handleReset = () => {
     if (confirm("确定恢复默认配置？")) {
-      setConfig(ensureDefaults(defaultHomeConfig));
+      setConfig(ensureDefaults({ ...defaultHomeConfig, versionId: config.versionId }));
     }
   };
 
@@ -580,7 +580,7 @@ export function HomeConfigClient() {
     setCollapsed((prev) => ({ ...prev, [key]: !prev[key] }));
   };
 
-  const previewConfig = useDeferredValue(config);
+  const previewConfig = useDeferredValue(preview ?? config);
   const heroTitles = previewConfig.hero.titles.filter(Boolean);
   const brandItems = previewConfig.brands.items.slice(0, 6);
   const students = previewConfig.students.items;
@@ -680,6 +680,7 @@ export function HomeConfigClient() {
     };
   }, [loading]);
 
+  if (!loading && !sessionUser) return <p role="alert">{error || "请重新登录"}</p>;
   if (loading) {
     return <div className="glass-panel shadow-border p-5 text-sm text-muted">加载中...</div>;
   }
@@ -727,7 +728,7 @@ export function HomeConfigClient() {
                 </button>
                 <button
                   className="btn-primary px-4 py-2 text-sm font-semibold disabled:opacity-60"
-                  onClick={handleSave}
+                  onClick={() => versionAction("save")}
                   disabled={saving}
                 >
                   {saving ? "保存中..." : "保存配置"}
@@ -1163,6 +1164,9 @@ export function HomeConfigClient() {
                         应用到卡片
                       </button>
                     </div>
+                    {featuredProductSource === "activity" && (
+                      <Pager pagination={activityPage.pagination} onPage={activityPage.goTo} />
+                    )}
                     {selectedFeaturedProduct && (
                       <div className={`${editorHintCardClassName} mt-3`}>
                         <p className="text-[11px] text-muted">自动生成跳转链接</p>
@@ -1554,7 +1558,8 @@ export function HomeConfigClient() {
             <div className="flex items-center justify-between">
               <div>
                 <h2 className="text-lg font-semibold text-white">预存配置管理</h2>
-                <p className="text-xs text-muted hidden">来自 home_config_versions，可一键应用或删除</p>
+                <p className="text-xs text-muted">保存或创建版本会更新当前首页，保留最近 3 个版本。</p>
+                {error && <p role="alert" className="mt-1 text-xs text-red-300">{error}</p>}
               </div>
               <div className="flex items-center gap-2">
                 <input
@@ -1565,35 +1570,13 @@ export function HomeConfigClient() {
                 />
                 <button
                   className="btn-primary px-3 py-2 text-xs"
-                  onClick={async () => {
-                    try {
-                      const note = versionNote || "";
-                      const res = await fetch("/api/home/versions", {
-                        method: "POST",
-                        headers: { "Content-Type": "application/json" },
-                        body: JSON.stringify({ note, config }),
-                      });
-                      if (!res.ok) throw new Error("创建版本失败");
-                      const list = await fetch("/api/home/versions", { cache: "no-store" }).then((r) => r.json());
-                      setVersions(Array.isArray(list.data) ? list.data : []);
-                    } catch (e) {
-                      setError("创建版本失败");
-                    }
-                  }}
+                  disabled={saving} onClick={() => versionAction("create")}
                 >
                   创建版本
                 </button>
                 <button
                   className={moduleSecondaryButtonClassName}
-                  onClick={async () => {
-                    try {
-                      const res = await fetch("/api/home/versions", { cache: "no-store" });
-                      const json = await res.json();
-                      setVersions(Array.isArray(json.data) ? json.data : []);
-                    } catch (e) {
-                      setError("拉取版本失败");
-                    }
-                  }}
+                  disabled={saving} onClick={() => versionAction("refresh")}
                 >
                   刷新列表
                 </button>
@@ -1605,43 +1588,20 @@ export function HomeConfigClient() {
                   key={v.id}
                   className="rounded-[22px] bg-[linear-gradient(180deg,rgba(255,255,255,0.06),rgba(255,255,255,0.025))] p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.05),0_12px_28px_rgba(2,6,23,0.16)]"
                 >
-                  <p className="text-sm font-semibold text-white">版本 {String(v.id).slice(0, 8)}</p>
+                  <p className="text-sm font-semibold text-white">版本 {v.id.slice(0, 8)}{v.id === config.versionId && "（当前）"}</p>
                   <p className="text-[11px] text-muted">{new Date(v.created_at).toLocaleString()}</p>
                   {v.note ? <p className="mt-1 text-xs text-muted">{v.note}</p> : null}
                   <div className="mt-3 flex items-center gap-2">
-                    <button
-                      className="btn-primary px-3 py-1 text-xs"
-                      onClick={async () => {
-                        try {
-                          const res = await fetch(`/api/home/versions/${v.id}/apply`, { method: "POST" });
-                          if (!res.ok) throw new Error("应用失败");
-                          const r = await fetch("/api/home/config", { cache: "no-store" });
-                          const j = await r.json();
-                          const normalized = ensureDefaults({
-                            ...defaultHomeConfig,
-                            ...(j?.data || {}),
-                          } as HomeConfig);
-                          normalized.curators.buttons = normalizeCurators(normalized.curators?.buttons || []);
-                          setConfig(normalized);
-                        } catch (e) {
-                          setError("应用版本失败");
-                        }
-                      }}
-                    >
+                    <button className={moduleSecondaryButtonClassName} disabled={saving}
+                      onClick={() => preview?.versionId === v.id ? setPreview(null) : versionAction("preview", v.id)}>
+                      {preview?.versionId === v.id ? "退出预览" : "预览"}
+                    </button>
+                    <button className="btn-primary px-3 py-1 text-xs" disabled={saving || v.id === config.versionId}
+                      onClick={() => versionAction("apply", v.id)}>
                       应用
                     </button>
-                    <button
-                      className={moduleDangerButtonClassName}
-                      onClick={async () => {
-                        try {
-                          const res = await fetch(`/api/home/versions/${v.id}/delete`, { method: "POST" });
-                          if (!res.ok) throw new Error("删除失败");
-                          setVersions((prev) => prev.filter((x) => x.id !== v.id));
-                        } catch (e) {
-                          setError("删除版本失败");
-                        }
-                      }}
-                    >
+                    <button className={moduleDangerButtonClassName} disabled={saving || v.id === config.versionId}
+                      onClick={() => versionAction("delete", v.id)}>
                       删除
                     </button>
                   </div>
@@ -1668,7 +1628,7 @@ export function HomeConfigClient() {
                 <p className="text-sm text-white hidden">复刻 landing.vue 布局与动效</p>
               </div>
               <span className={moduleSecondaryButtonClassName}>
-                设备：微信小程序
+                {preview ? `历史预览 · ${preview.versionId?.slice(0, 8)}` : "设备：微信小程序"}
               </span>
             </div>
             <div

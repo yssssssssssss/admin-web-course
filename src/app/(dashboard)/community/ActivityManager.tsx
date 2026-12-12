@@ -6,6 +6,8 @@
  * 集成了Quill富文本编辑器，支持活动详情的编辑、自动保存和预览
  */
 
+import { Pager } from "@/components/dashboard/Pager";
+import { useDashboardPage } from "@/hooks/useDashboardPage";
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import type { Activity } from "@/lib/services/community";
@@ -45,8 +47,9 @@ interface CommunityDetail {
 
 export function ActivityManager() {
   const [form, setForm] = useState<Activity>(emptyForm);
-  const [list, setList] = useState<Activity[]>([]);
-  const [loading, setLoading] = useState(true);
+  const { rows: list, pagination, version, loading, error: listError, goTo, reload: fetchList, replace } =
+    useDashboardPage<Activity>("/api/activity/list");
+  const rankOf = (index: number) => index + 1 + (pagination ? (pagination.page - 1) * pagination.pageSize : 0);
   const [saving, setSaving] = useState(false);
   // 移除旧的error状态，使用统一的toast提示系统
   // const [error, setError] = useState<string | null>(null);
@@ -76,25 +79,6 @@ export function ActivityManager() {
   const [toastType, setToastType] = useState<'success' | 'error'>('success');
   // 自动保存优化：使用Ref跟踪初始内容，避免闭包问题
   const initialContentRef = useRef<{ html: string; delta: string } | null>(null);
-
-  const fetchList = async () => {
-    setLoading(true);
-    try {
-      const res = await fetch("/api/activity/list");
-      if (!res.ok) throw new Error("获取列表失败");
-      const data = await res.json();
-      setList(data?.data || []);
-    } catch (err) {
-      const errorMessage = err instanceof Error ? err.message : "加载失败";
-      showToast(errorMessage, 'error');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    fetchList();
-  }, []);
 
   const uploadCover = async (file: File) => {
     const formData = new FormData();
@@ -139,19 +123,8 @@ export function ActivityManager() {
     
     setSaving(true);
     try {
-      // 处理新建活动的情况，计算排序序号
-      // Editing a title must not restore the order from when the form opened.
-      let submitForm = { ...form };
+      const submitForm = { ...form };
       delete submitForm.sort_number;
-      if (!form.id) {
-        // 计算新活动的排序序号：现有活动序号最大值加一
-        const maxSortNumber = list.length > 0 ? Math.max(...list.map(item => item.sort_number || 0)) : 0;
-        const newSortNumber = maxSortNumber + 1;
-        
-        // 添加排序序号到form数据中
-        submitForm = { ...form, sort_number: newSortNumber };
-      }
-      
       const path = form.id ? `/api/activity/update/${form.id}` : "/api/activity/create";
       const res = await fetch(path, {
         method: "POST",
@@ -188,7 +161,8 @@ export function ActivityManager() {
       }
       
       // 刷新活动列表
-      await fetchList();
+      if (form.id) fetchList();
+      else goTo(Math.ceil(responseData.data.sort_number / (pagination?.pageSize ?? 20)));
       
       // 显示成功提示
       showToast("保存成功", 'success');
@@ -754,7 +728,7 @@ export function ActivityManager() {
     try {
       const res = await fetch(`/api/activity/delete/${id}`, { method: "POST" });
       if (!res.ok) throw new Error("删除失败");
-      await fetchList();
+      fetchList();
       // 显示删除成功提示
       showToast("删除成功", 'success');
     } catch (err) {
@@ -1295,72 +1269,37 @@ export function ActivityManager() {
     setIsEditorVisible(false);
   };
 
-  const updateItemSortNumber = async (id: string, num: number) => {
-    if (!id || !Number.isInteger(num) || num < 1) return;
-    try {
-      setSaving(true);
-      const res = await fetch(`/api/activity/update/${id}`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ sort_number: num }),
-      });
-      if (!res.ok) throw new Error("保存排序失败");
-    } catch (err) {
-      await fetchList();
-      const errorMessage = err instanceof Error ? err.message : "保存排序失败";
-      showToast(errorMessage, 'error');
-    } finally {
-      setSaving(false);
-    }
-  };
-
-  const onSortInputChange = (id: string, e: React.ChangeEvent<HTMLInputElement>) => {
-    const raw = e.target.value;
-    const num = parseInt(raw, 10);
-    setList((prev) =>
-      prev.map((a) => (a.id === id ? { ...a, sort_number: Number.isNaN(num) ? null : num } : a))
-    );
-  };
-
-  const onSortInputBlur = (id: string, currentVal: number | null | undefined) => {
-    if (typeof currentVal !== "number" || !Number.isInteger(currentVal) || currentVal < 1) {
-      void fetchList();
+  const moveActivity = async (id: string | undefined, rank: number) => {
+    if (!id || saving || ordering.current || !pagination || !version) return;
+    if (!Number.isInteger(rank) || rank < 1 || rank > pagination.total) {
+      showToast(`序号范围为 1 到 ${pagination.total}`, "error");
       return;
     }
-    void updateItemSortNumber(id, currentVal);
-  };
-
-  const handleDropAt = async (targetIndex: number) => {
-    const from = dragIndex.current;
-    dragIndex.current = null;
-    if (saving || ordering.current || from === null || from === targetIndex || !list[from]) return;
-
-    const next = [...list];
-    const [moved] = next.splice(from, 1);
-    next.splice(targetIndex, 0, moved);
-    const expected = Object.fromEntries(list.map(item => [item.id, item.sort_number ?? null]));
     ordering.current = true;
     setSaving(true);
-    setList(next.map((item, index) => item.sort_number === index + 1
-      ? item : { ...item, sort_number: index + 1 }));
     try {
       const res = await fetch("/api/activity/sort", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ids: next.map(item => item.id), expected }),
+        body: JSON.stringify({ id, rank, version, pageSize: pagination.pageSize }),
       });
       const result = await res.json();
       if (!res.ok || result.success !== true) throw new Error(result.error || "保存排序失败");
+      replace(result);
       showToast("排序已保存", "success");
     } catch (err) {
-      setList(list);
-      // Another editor may have committed, or our response may have been lost.
-      await fetchList();
+      fetchList();
       showToast(err instanceof Error ? err.message : "保存排序失败", "error");
     } finally {
       ordering.current = false;
       setSaving(false);
     }
+  };
+
+  const handleDropAt = (targetIndex: number) => {
+    const from = dragIndex.current;
+    dragIndex.current = null;
+    if (from !== null && from !== targetIndex) void moveActivity(list[from]?.id, rankOf(targetIndex));
   };
 
   return (
@@ -1370,15 +1309,15 @@ export function ActivityManager() {
         <div className="flex items-center justify-between border-b border-white/5 px-6 py-5">
           <div>
             <h3 className="text-lg font-bold text-white tracking-tight">活动列表</h3>
-            <p className="text-xs text-muted mt-1">拖拽卡片或输入序号进行排序</p>
+            <p className="text-xs text-muted mt-1">页内拖拽排序，输入全局序号可跨页移动</p>
           </div>
           <span className="pill bg-primary/10 text-primary border-primary/20 text-xs font-bold">
-            {list.length} 个活动
+            {pagination?.total ?? "…"} 个活动
           </span>
         </div>
 
           <div className="flex-1 overflow-y-auto p-6 space-y-4 custom-scrollbar bg-black/20">
-            {loading ? (
+            {listError ? <p role="alert">{listError}</p> : loading ? (
               <div className="flex h-full items-center justify-center text-sm text-muted">加载中...</div>
             ) : list.length === 0 ? (
               <div className="flex flex-col items-center justify-center h-full text-center text-muted py-12">
@@ -1410,10 +1349,16 @@ export function ActivityManager() {
                       min={1}
                       step={1}
                       className="h-10 w-14 rounded-lg border border-white/10 bg-white/5 text-center text-sm font-bold text-primary focus:border-primary/50 focus:bg-primary/10 p-0"
-                      value={item.sort_number ?? ""}
-                      onChange={(e) => { e.stopPropagation(); item.id && onSortInputChange(item.id, e); }}
-                      onBlur={(e) => { e.stopPropagation(); item.id && onSortInputBlur(item.id, item.sort_number); }}
-                      onFocus={(e) => e.stopPropagation()}
+                      key={rankOf(idx)}
+                      defaultValue={rankOf(idx)}
+                      max={pagination?.total}
+                      onClick={e => e.stopPropagation()}
+                      onKeyDown={e => { if (e.key === "Enter") e.currentTarget.blur(); }}
+                      onBlur={e => {
+                        const rank = e.currentTarget.valueAsNumber;
+                        e.currentTarget.value = String(rankOf(idx));
+                        if (rank !== rankOf(idx)) void moveActivity(item.id, rank);
+                      }}
                       placeholder="#"
                       title="排序序号"
                       disabled={saving}
@@ -1471,6 +1416,7 @@ export function ActivityManager() {
               </button>
             )}
           </div>
+          <Pager pagination={pagination} onPage={goTo} disabled={saving} />
         </section>
 
         <section className="glass-panel p-6 space-y-6">

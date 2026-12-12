@@ -4,7 +4,7 @@ import React, { useEffect, useState } from 'react';
 interface UserAddModalProps {
   isOpen: boolean;
   onClose: () => void;
-  onSubmit: (userData: any) => void;
+  onSubmit: (userData: SearchUser) => void;
 }
 
 // 定义搜索结果用户类型
@@ -82,7 +82,6 @@ export const UserAddModal: React.FC<UserAddModalProps> = ({ isOpen, onClose, onS
 
   // 处理搜索结果选择
   const handleSelectUser = (user: SearchUser) => {
-    console.log('选择现有用户:', user);
     onSubmit(user);
   };
 

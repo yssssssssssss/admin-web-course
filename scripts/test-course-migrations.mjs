@@ -3,13 +3,14 @@ import fs from 'node:fs';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
 import test from 'node:test';
+import {dashboardTables} from './support/dashboard.mjs';
 import {installFeedTables} from './support/feeds.mjs';
 import {installProgressTables} from './support/progress.mjs';
 
 test('migrations, course-scoped atomic sorting, password upgrades and upload limits', async () => {
 const db=new PGlite();
 await db.exec(`create role anon;create role authenticated;create role service_role;
-create table users(user_id uuid primary key,user_code text);
+create table users(user_id uuid primary key,user_code text,user_name text,avatar_url text);
 create table courses(course_id uuid primary key,user_id uuid not null);
 create table chapters_category(id uuid primary key,course_id uuid,chapters_sort int);
 create table course_chapters(id uuid primary key,course_id uuid,category_id uuid,chapter_number real,transcoding_task_id text);`);
@@ -17,6 +18,7 @@ create table course_chapters(id uuid primary key,course_id uuid,category_id uuid
 // the complete migration directory twice, including reporting and Feed RPCs.
 await installProgressTables(db,'.');
 await installFeedTables(db,'.');
+await dashboardTables(db);
 let [course,owner,other,cat,chap1,chap2]=Array.from({length:6},randomUUID.bind(null,{}));
 await db.query('insert into courses values($1,$2)',[course,owner]);
 await db.query('insert into chapters_category values($1,$2,1)',[cat,course]);

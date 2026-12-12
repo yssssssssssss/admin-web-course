@@ -31,6 +31,7 @@ export async function POST(request: NextRequest, { params }: Params) {
     // 调用服务层更新活动
     delete body.user_id;
     delete body.id;
+    delete body.sort_number;
     const updated = await updateActivity(session.userId, resolved.id, body);
     
     // 记录成功日志

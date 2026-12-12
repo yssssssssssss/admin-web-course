@@ -1,100 +1,52 @@
-import {courseAccess} from '@/lib/course-access'
-import { NextResponse } from 'next/server'
-import { getSupabaseServiceClient } from '@/lib/supabase'
-import { getSessionUser } from '@/lib/server-session'
+import { courseAccess, isUuid } from '@/lib/course-access';
+import { dashboardRpc, privateJson } from '@/lib/dashboard-api';
 
-export async function PUT(request: Request, { params }: { params: Promise<{ courseId: string; userId: string }> }) {
-  try {
-    // 获取会话用户，确保用户已登录
-    const sessionUser = await getSessionUser();
-    if (!sessionUser) {
-      return NextResponse.json({ error: '用户未登录' }, { status: 401 });
-    }
+type Context = { params: Promise<{ courseId: string; userId: string }> };
 
-    // 解析params Promise
-    const resolvedParams = await params;
-    const courseId = resolvedParams.courseId;
-    const userId = resolvedParams.userId;
-    
-    if (!courseId || !userId) {
-      return NextResponse.json({ error: '缺少课程ID或用户ID' }, { status: 400 });
-    }
-
-    // 解析请求体
-    const body = await request.json();
-    const { status, start_date, end_date } = body;
-    
-    if (!status) {
-      return NextResponse.json({ error: '缺少状态参数' }, { status: 400 });
-    }
-
-    // 使用服务端 Supabase 客户端
-    const access = await courseAccess(courseId)
-    if (access.error) return access.error
-    const supabase = getSupabaseServiceClient();
-
-    // 更新授权状态
-    const { data: updatedAuthorization, error: updateError } = await supabase
-      .from('course_authorizations')
-      .update({
-        status,
-        start_date,
-        end_date
-      })
-      .eq('course_id', courseId)
-      .eq('user_id', userId)
-      .select('*')
-      .single();
-
-    if (updateError) {
-      console.error('更新授权状态失败:', updateError);
-      return NextResponse.json({ error: '更新授权状态失败' }, { status: 500 });
-    }
-
-    return NextResponse.json(updatedAuthorization);
-  } catch (error) {
-    console.error('更新授权状态失败:', error);
-    return NextResponse.json({ error: '服务器错误' }, { status: 500 });
-  }
+async function scope({ params }: Context) {
+  const { courseId, userId } = await params;
+  const access = await courseAccess(courseId);
+  if (access.error) return { error: access.error };
+  if (!isUuid(userId)) return { error: privateJson({ error: '学员编号无效' }, 400) };
+  return { args: {
+    p_actor: access.session.userId, p_app: access.session.wechatAppId ?? null,
+    p_course: access.courseId, p_student: userId,
+  } };
 }
 
-export async function DELETE(request: Request, { params }: { params: Promise<{ courseId: string; userId: string }> }) {
-  try {
-    // 获取会话用户，确保用户已登录
-    const sessionUser = await getSessionUser();
-    if (!sessionUser) {
-      return NextResponse.json({ error: '用户未登录' }, { status: 401 });
-    }
+export async function GET(request: Request, context: Context) {
+  const { args, error } = await scope(context);
+  if (error) return error;
+  return dashboardRpc('grant_snapshot', args, request.signal);
+}
 
-    // 解析params Promise
-    const resolvedParams = await params;
-    const courseId = resolvedParams.courseId;
-    const userId = resolvedParams.userId;
-    
-    if (!courseId || !userId) {
-      return NextResponse.json({ error: '缺少课程ID或用户ID' }, { status: 400 });
-    }
+const isDate = (value: unknown) => value == null || (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value));
 
-    // 使用服务端 Supabase 客户端
-    const access = await courseAccess(courseId)
-    if (access.error) return access.error
-    const supabase = getSupabaseServiceClient();
-
-    // 删除授权记录
-    const { error: deleteError } = await supabase
-      .from('course_authorizations')
-      .delete()
-      .eq('course_id', courseId)
-      .eq('user_id', userId);
-
-    if (deleteError) {
-      console.error('删除授权记录失败:', deleteError);
-      return NextResponse.json({ error: '删除授权记录失败' }, { status: 500 });
-    }
-
-    return NextResponse.json({ message: '授权记录已成功删除' });
-  } catch (error) {
-    console.error('删除授权记录失败:', error);
-    return NextResponse.json({ error: '服务器错误' }, { status: 500 });
+export async function PUT(request: Request, context: Context) {
+  const { args, error } = await scope(context);
+  if (error) return error;
+  const body = await request.json().catch(() => null);
+  const courses = body?.courses ?? [args.p_course];
+  const expected = body?.expected;
+  if (!['active', 'revoked', 'expired'].includes(body?.status) ||
+      !Array.isArray(courses) || !courses.every(isUuid) || !courses.includes(args.p_course) ||
+      new Set(courses).size !== courses.length || !isDate(body.start_date) || !isDate(body.end_date) ||
+      (body.courses && (!expected || typeof expected !== 'object' || Array.isArray(expected) ||
+        typeof expected[args.p_course] !== 'string'))) {
+    return privateJson({ error: '授权参数无效' }, 400);
   }
+  return dashboardRpc('change_grants', {
+    ...args, p_courses: courses, p_action: body.status, p_start: body.start_date ?? null,
+    p_end: body.end_date ?? null, p_expected: expected ?? null,
+  });
+}
+
+export async function DELETE(request: Request, context: Context) {
+  const { args, error } = await scope(context);
+  if (error) return error;
+  const version = request.headers.get('if-match')?.replace(/^"|"$/g, '');
+  return dashboardRpc('change_grants', {
+    ...args, p_courses: [args.p_course], p_action: 'delete', p_start: null, p_end: null,
+    p_expected: version ? { [args.p_course]: version } : null,
+  });
 }
