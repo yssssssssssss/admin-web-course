@@ -1,0 +1,1852 @@
+{
+  "lts": {
+    "platform": "darwin-arm64",
+    "samples": 20,
+    "concurrency": 1,
+    "database": "postgres (PostgreSQL) 17.12",
+    "chrome": "159.0.8154.58",
+    "nodeServer": {
+      "cpuMs": 20373,
+      "peakRssKiB": 438544,
+      "loopDelayP95Ms": 11
+    },
+    "fixtureErrors": 0,
+    "build": {
+      "commit": "0305d3df06ba563fb7907afc77a9d107930119ce",
+      "node": "v22.23.5",
+      "next": "16.0.10",
+      "buildMs": 8533,
+      "standaloneKiB": 112372,
+      "archiveBytes": 43522458
+    },
+    "scenarios": {
+      "courses": {
+        "summary": {
+          "firstMs": 10.99,
+          "p50": 1.26,
+          "valid": true,
+          "p95": 4.23,
+          "restCalls": 1,
+          "restBytes": 157
+        },
+        "first": {
+          "ms": 10.99,
+          "bytes": 288,
+          "rows": 1,
+          "restCalls": 1,
+          "restBytes": 157
+        },
+        "ms": [4.23, 2.53, 2.33, 2.53, 3.6, 2.17, 2.26, 5.15, 1.91, 1.29, 1.26, 1.19, 1.07, 0.99, 1.02, 0.93, 1.01, 0.98, 0.92, 0.95],
+        "timedOperationsPerSecond": 521.92
+      },
+      "courses/00000000-0000-4000-8000-000000000002/chapters": {
+        "summary": {
+          "firstMs": 3.8,
+          "p50": 1.68,
+          "valid": true,
+          "p95": 2.16,
+          "restCalls": 3,
+          "restBytes": 8844
+        },
+        "first": {
+          "ms": 3.8,
+          "bytes": 12814,
+          "rows": 100,
+          "restCalls": 3,
+          "restBytes": 8844
+        },
+        "ms": [2.16, 1.86, 1.75, 2.83, 1.98, 1.83, 1.67, 2.11, 1.75, 1.58, 1.55, 1.51, 1.56, 1.5, 1.57, 1.77, 1.63, 1.71, 1.67, 1.68],
+        "timedOperationsPerSecond": 560.7
+      },
+      "courses/00000000-0000-4000-8000-000000000002/users": {
+        "summary": {
+          "firstMs": 2.81,
+          "p50": 1.4,
+          "valid": true,
+          "p95": 1.92,
+          "restCalls": 2,
+          "restBytes": 16350
+        },
+        "first": {
+          "ms": 2.81,
+          "bytes": 22293,
+          "rows": 100,
+          "restCalls": 2,
+          "restBytes": 16350
+        },
+        "ms": [2.09, 1.51, 1.54, 1.4, 1.45, 1.32, 1.29, 1.43, 1.42, 1.35, 1.44, 1.3, 1.38, 1.38, 1.36, 1.3, 1.92, 1.45, 1.36, 1.4],
+        "timedOperationsPerSecond": 687.52
+      },
+      "feeds?category=true": {
+        "summary": {
+          "firstMs": 1.56,
+          "p50": 0.77,
+          "valid": true,
+          "p95": 0.87,
+          "restCalls": 1,
+          "restBytes": 85
+        },
+        "first": {
+          "ms": 1.56,
+          "bytes": 94,
+          "rows": 1,
+          "restCalls": 1,
+          "restBytes": 85
+        },
+        "ms": [0.82, 0.99, 0.76, 0.75, 0.77, 0.79, 0.87, 0.8, 0.79, 0.8, 0.78, 0.71, 0.73, 0.72, 0.74, 0.78, 0.79, 0.7, 0.74, 0.72],
+        "timedOperationsPerSecond": 1286.17
+      },
+      "feeds?limit=1000": {
+        "summary": {
+          "firstMs": 10.26,
+          "p50": 6.99,
+          "valid": true,
+          "p95": 10.5,
+          "restCalls": 2,
+          "restBytes": 599787
+        },
+        "first": {
+          "ms": 10.26,
+          "bytes": 599863,
+          "rows": 1000,
+          "restCalls": 2,
+          "restBytes": 599787
+        },
+        "ms": [10.5, 7.77, 7.17, 10.84, 7.01, 6.9, 6.99, 6.62, 7.37, 9.59, 6.52, 6.79, 6.26, 9.06, 6.17, 6.07, 6.15, 7.04, 7.87, 6.25],
+        "timedOperationsPerSecond": 134.28
+      },
+      "cases/list": {
+        "summary": {
+          "firstMs": 7.57,
+          "p50": 2.36,
+          "valid": true,
+          "p95": 2.73,
+          "restCalls": 1,
+          "restBytes": 430894
+        },
+        "first": {
+          "ms": 7.57,
+          "bytes": 430903,
+          "rows": 1000,
+          "restCalls": 1,
+          "restBytes": 430894
+        },
+        "ms": [2.49, 2.4, 2.68, 2.56, 2.46, 2.32, 2.57, 2.93, 2.38, 2.36, 2.27, 2.21, 2.21, 2.37, 2.3, 2.73, 2.09, 2.09, 2.04, 2.21],
+        "timedOperationsPerSecond": 419.55
+      },
+      "activity/list": {
+        "summary": {
+          "firstMs": 3.31,
+          "p50": 1.8,
+          "valid": true,
+          "p95": 2.11,
+          "restCalls": 1,
+          "restBytes": 84285
+        },
+        "first": {
+          "ms": 3.31,
+          "bytes": 84294,
+          "rows": 500,
+          "restCalls": 1,
+          "restBytes": 84285
+        },
+        "ms": [2.04, 1.87, 1.84, 1.87, 2.54, 2, 1.89, 1.79, 1.8, 1.74, 1.77, 1.65, 1.71, 1.7, 2.11, 1.93, 1.89, 1.74, 1.66, 1.68],
+        "timedOperationsPerSecond": 537.35
+      },
+      "users/search?keyword=S-": {
+        "summary": {
+          "firstMs": 1.91,
+          "p50": 1.03,
+          "valid": true,
+          "p95": 1.17,
+          "restCalls": 2,
+          "restBytes": 711
+        },
+        "first": {
+          "ms": 1.91,
+          "bytes": 802,
+          "rows": 10,
+          "restCalls": 2,
+          "restBytes": 711
+        },
+        "ms": [1.07, 1.17, 1.11, 1.07, 1.09, 1.16, 1.04, 1.03, 1, 0.97, 0.96, 0.93, 0.97, 1.06, 1.15, 1.49, 1.01, 1.02, 0.99, 1.03],
+        "timedOperationsPerSecond": 938.09
+      },
+      "home/config": {
+        "summary": {
+          "firstMs": 1.81,
+          "p50": 1.07,
+          "valid": true,
+          "p95": 1.26,
+          "restCalls": 2,
+          "restBytes": 246
+        },
+        "first": {
+          "ms": 1.81,
+          "bytes": 328,
+          "restCalls": 2,
+          "restBytes": 246
+        },
+        "ms": [1.01, 1.08, 1.22, 1.26, 1.05, 1.02, 0.97, 1.13, 1.03, 0.95, 0.99, 1.15, 1.13, 1.07, 1.61, 1.05, 1.1, 1.07, 1.1, 1.08],
+        "timedOperationsPerSecond": 906.21
+      },
+      "home/versions": {
+        "summary": {
+          "firstMs": 1.51,
+          "p50": 0.73,
+          "valid": true,
+          "p95": 0.9,
+          "restCalls": 1,
+          "restBytes": 93
+        },
+        "first": {
+          "ms": 1.51,
+          "bytes": 381,
+          "rows": 1,
+          "restCalls": 1,
+          "restBytes": 93
+        },
+        "ms": [0.78, 0.79, 0.9, 0.78, 0.72, 0.73, 0.74, 0.79, 0.71, 0.72, 0.71, 0.66, 0.66, 0.7, 0.67, 0.7, 0.74, 1.32, 0.8, 0.73],
+        "timedOperationsPerSecond": 1302.93
+      },
+      "progress-20": {
+        "summary": {
+          "firstMs": 4.55,
+          "p50": 2.39,
+          "valid": true,
+          "p95": 2.97,
+          "restCalls": 5,
+          "restBytes": 198467
+        },
+        "first": {
+          "ms": 4.55,
+          "bytes": 4053,
+          "correct": true,
+          "expected": {
+            "totalVideos": 100,
+            "totalStudents": 20,
+            "startedStudents": 20,
+            "completedVideos": 1000,
+            "averagePercent": 50
+          },
+          "observed": {
+            "totalVideos": 100,
+            "totalStudents": 20,
+            "startedStudents": 20,
+            "completedVideos": 1000,
+            "averagePercent": 50
+          },
+          "restCalls": 5,
+          "restBytes": 198467
+        },
+        "ms": [2.59, 2.47, 2.58, 2.39, 2.37, 2.43, 2.97, 2.31, 2.54, 2.39, 2.21, 2.2, 2.28, 2.65, 3.19, 2.54, 2.32, 2.28, 2.32, 2.21],
+        "timedOperationsPerSecond": 406.17
+      },
+      "progress-100": {
+        "summary": {
+          "firstMs": 2.46,
+          "p50": 2.44,
+          "valid": false,
+          "p95": 2.8,
+          "restCalls": 5,
+          "restBytes": 217029
+        },
+        "first": {
+          "ms": 2.46,
+          "bytes": 4055,
+          "correct": false,
+          "expected": {
+            "totalVideos": 100,
+            "totalStudents": 100,
+            "startedStudents": 100,
+            "completedVideos": 5000,
+            "averagePercent": 50
+          },
+          "observed": {
+            "totalVideos": 100,
+            "totalStudents": 100,
+            "startedStudents": 20,
+            "completedVideos": 1000,
+            "averagePercent": 10
+          },
+          "restCalls": 5,
+          "restBytes": 217029
+        },
+        "ms": [2.3, 2.79, 2.51, 2.44, 2.51, 2.46, 2.36, 2.4, 2.9, 2.42, 2.43, 2.61, 2.61, 2.4, 2.37, 2.8, 2.51, 2.48, 2.32, 2.33]
+      },
+      "progress-1000": {
+        "summary": {
+          "firstMs": 4.62,
+          "p50": 4.17,
+          "valid": false,
+          "p95": 4.71,
+          "restCalls": 5,
+          "restBytes": 427631
+        },
+        "first": {
+          "ms": 4.62,
+          "bytes": 4057,
+          "correct": false,
+          "expected": {
+            "totalVideos": 100,
+            "totalStudents": 1000,
+            "startedStudents": 1000,
+            "completedVideos": 50000,
+            "averagePercent": 50
+          },
+          "observed": {
+            "totalVideos": 100,
+            "totalStudents": 1000,
+            "startedStudents": 20,
+            "completedVideos": 1000,
+            "averagePercent": 1
+          },
+          "restCalls": 5,
+          "restBytes": 427631
+        },
+        "ms": [4.84, 4.21, 4.26, 4.71, 4.3, 4.13, 4.32, 4.13, 4.17, 4.56, 4.34, 4.08, 4.06, 4.55, 4.1, 3.95, 4.33, 4.11, 3.88, 4.03]
+      },
+      "progress-10000": {
+        "summary": {
+          "firstMs": 4.31,
+          "p50": 4.12,
+          "valid": false,
+          "p95": 4.49,
+          "restCalls": 5,
+          "restBytes": 427631
+        },
+        "first": {
+          "ms": 4.31,
+          "bytes": 4057,
+          "correct": false,
+          "expected": {
+            "totalVideos": 100,
+            "totalStudents": 10000,
+            "startedStudents": 10000,
+            "completedVideos": 500000,
+            "averagePercent": 50
+          },
+          "observed": {
+            "totalVideos": 100,
+            "totalStudents": 1000,
+            "startedStudents": 20,
+            "completedVideos": 1000,
+            "averagePercent": 1
+          },
+          "restCalls": 5,
+          "restBytes": 427631
+        },
+        "ms": [3.96, 4.12, 4.18, 4.22, 4.27, 4.12, 4.77, 4.27, 4.25, 4.23, 4.09, 4.08, 4, 4.49, 4.19, 4.22, 4.03, 4.08, 3.96, 4.11]
+      },
+      "feed-patch-500": {
+        "summary": {
+          "firstMs": 145.4,
+          "p50": 80.54,
+          "valid": true,
+          "p95": 111.16,
+          "restCalls": 502,
+          "restBytes": 130394
+        },
+        "first": {
+          "ms": 145.4,
+          "bytes": 30,
+          "restCalls": 502,
+          "restBytes": 130394
+        },
+        "ms": [122.29, 111.16, 110.95, 105.88, 91.31, 87.71, 84.68, 82.73, 83.65, 88.42, 79.96, 80.15, 78.43, 79.55, 78.86, 80.54, 79.8, 79.01, 79.03, 79.29],
+        "timedOperationsPerSecond": 11.34
+      },
+      "feed-drag-500": {
+        "summary": {
+          "firstMs": 198.27,
+          "p50": 176.63,
+          "valid": true,
+          "p95": 191.33,
+          "restCalls": 502,
+          "restBytes": 130394,
+          "uiP95": 241.85
+        },
+        "first": {
+          "ms": 198.27,
+          "uiMs": 248.21,
+          "writes": 1,
+          "httpCalls": 1,
+          "restCalls": 502,
+          "restBytes": 130394
+        },
+        "ms": [186.41, 407.89, 182.61, 190.07, 178.94, 176.96, 169.52, 185.35, 175.83, 170.48, 174.84, 167.76, 172.04, 174.84, 191.33, 176.63, 174.38, 175.34, 180.93, 177.32],
+        "uiMs": [195.06, 726.49, 231.24, 198.54, 221.14, 222.93, 212.57, 234.44, 184.36, 213.32, 237.35, 216.35, 182.79, 225.69, 200.45, 185.39, 240.88, 230.72, 193.27, 241.85],
+        "timedOperationsPerSecond": 5.28
+      },
+      "activity-drag-20": {
+        "summary": {
+          "firstMs": 53.14,
+          "p50": 53,
+          "valid": true,
+          "p95": 63.44,
+          "restCalls": 21,
+          "restBytes": 6625,
+          "uiP95": 66.98
+        },
+        "first": {
+          "ms": 53.14,
+          "uiMs": 56.56,
+          "domNodes": 704,
+          "httpCalls": 21,
+          "writes": 20,
+          "restCalls": 21,
+          "restBytes": 6625
+        },
+        "ms": [47.99, 52.24, 46.1, 45.14, 48.39, 44.5, 47.34, 52.94, 70.46, 56.96, 63.44, 56.08, 48.42, 54.72, 59.98, 60.82, 55.77, 63.08, 53.16, 53],
+        "uiMs": [51.33, 55.73, 49.51, 48.77, 51.73, 49.16, 50.58, 56.57, 74.99, 60.69, 66.98, 60.71, 51.93, 58.22, 63.5, 64.15, 59.49, 66.27, 56.41, 56.25],
+        "timedOperationsPerSecond": 18.51
+      },
+      "activity-drag-100": {
+        "summary": {
+          "firstMs": 218.29,
+          "p50": 194.69,
+          "valid": true,
+          "p95": 211.26,
+          "restCalls": 101,
+          "restBytes": 33269,
+          "uiP95": 221.83
+        },
+        "first": {
+          "ms": 218.29,
+          "uiMs": 230.46,
+          "domNodes": 2704,
+          "httpCalls": 101,
+          "writes": 100,
+          "restCalls": 101,
+          "restBytes": 33269
+        },
+        "ms": [203.48, 202.87, 206.08, 206.56, 200.89, 214.96, 198.34, 198.83, 190.81, 191.54, 193.49, 199.55, 211.26, 194.69, 188.86, 190.29, 193.38, 193.67, 192.12, 188.17],
+        "uiMs": [215.61, 218.44, 216.21, 219.19, 211.31, 226.91, 211.75, 208.98, 201.23, 203.48, 203.95, 211.29, 221.83, 204.97, 200.54, 202.37, 206.15, 204.3, 204.57, 200.52],
+        "timedOperationsPerSecond": 5.05
+      },
+      "activity-drag-500": {
+        "summary": {
+          "firstMs": 877.03,
+          "p50": 842.9,
+          "valid": true,
+          "p95": 1051.79,
+          "restCalls": 501,
+          "restBytes": 168069,
+          "uiP95": 1106.27
+        },
+        "first": {
+          "ms": 877.03,
+          "uiMs": 930.82,
+          "domNodes": 12704,
+          "httpCalls": 501,
+          "writes": 500,
+          "restCalls": 501,
+          "restBytes": 168069
+        },
+        "ms": [837.05, 1045.75, 1051.79, 1060.26, 1010.01, 928.18, 982.64, 842.9, 866.8, 869.9, 939.76, 894.16, 805.67, 805.03, 800.42, 798.77, 819.59, 792.79, 808.83, 790.24],
+        "uiMs": [888.2, 1100.59, 1106.27, 1111.11, 1064.1, 981.98, 1034.9, 894.92, 921.42, 921.51, 992.3, 944.92, 856.47, 856.23, 851, 850.54, 869.81, 843.99, 860.3, 840.84],
+        "timedOperationsPerSecond": 1.13
+      }
+    }
+  },
+  "activityP04": {
+    "platform": "darwin-arm64",
+    "samples": 20,
+    "concurrency": 1,
+    "database": "postgres (PostgreSQL) 17.12",
+    "chrome": "159.0.8154.58",
+    "conflictRollback": true,
+    "nodeServer": {
+      "cpuMs": 3503,
+      "peakRssKiB": 284272,
+      "loopDelayP95Ms": 12
+    },
+    "fixtureErrors": 0,
+    "build": {
+      "commit": "b2700d9857ae03414c0292d2b28280fdec83b4a9",
+      "node": "v22.23.5",
+      "next": "16.0.10",
+      "buildMs": 9561,
+      "standaloneKiB": 72408,
+      "archiveBytes": 17184169
+    },
+    "scenarios": {
+      "activity-drag-20": {
+        "summary": {
+          "firstMs": 16.49,
+          "p50": 5.77,
+          "valid": true,
+          "p95": 7.71,
+          "restCalls": 1,
+          "restBytes": 2,
+          "uiP95": 13.3
+        },
+        "first": {
+          "ms": 16.49,
+          "uiMs": 19.63,
+          "domNodes": 708,
+          "httpCalls": 1,
+          "writes": 1,
+          "restCalls": 1,
+          "restBytes": 2
+        },
+        "ms": [6.62, 9.9, 5.93, 5.73, 5.78, 5.86, 6.35, 5.78, 7.05, 5.7, 5.54, 7.71, 5.77, 5.69, 4.89, 4.77, 5.08, 5.07, 6.63, 4.51],
+        "uiMs": [8.35, 13.3, 7.45, 7.27, 7.56, 7.5, 7.88, 7.51, 14.02, 7.3, 7.29, 9.58, 7.45, 7.71, 6.43, 6.25, 6.6, 7.14, 8.78, 6.04],
+        "timedOperationsPerSecond": 166.17
+      },
+      "activity-drag-100": {
+        "summary": {
+          "firstMs": 14.88,
+          "p50": 9.48,
+          "valid": true,
+          "p95": 16.65,
+          "restCalls": 1,
+          "restBytes": 3,
+          "uiP95": 19.69
+        },
+        "first": {
+          "ms": 14.88,
+          "uiMs": 18.53,
+          "domNodes": 2708,
+          "httpCalls": 1,
+          "writes": 1,
+          "restCalls": 1,
+          "restBytes": 3
+        },
+        "ms": [16.65, 9.79, 8.42, 11.81, 13.75, 11.89, 11.22, 7.47, 7.87, 9.48, 8.36, 9.41, 8.67, 17.75, 14.33, 11.97, 7.75, 12.57, 9.48, 7.79],
+        "uiMs": [19.69, 17.35, 11.53, 15.65, 16.97, 15.43, 14.64, 10.84, 10.93, 16.38, 11.5, 16.79, 11.98, 21.42, 17.89, 15.38, 10.78, 15.84, 16.73, 10.84],
+        "timedOperationsPerSecond": 92.41
+      },
+      "activity-drag-500": {
+        "summary": {
+          "firstMs": 31.76,
+          "p50": 46.52,
+          "valid": true,
+          "p95": 51.32,
+          "restCalls": 1,
+          "restBytes": 3,
+          "uiP95": 96.33
+        },
+        "first": {
+          "ms": 31.76,
+          "uiMs": 62.4,
+          "domNodes": 12708,
+          "httpCalls": 1,
+          "writes": 1,
+          "restCalls": 1,
+          "restBytes": 3
+        },
+        "ms": [23.14, 23.58, 51.32, 21, 48.66, 48.98, 46.52, 52.3, 48.4, 46.37, 21.36, 47.82, 47.7, 48, 20.85, 45.34, 46.02, 48.16, 47.63, 45.92],
+        "uiMs": [89.49, 52.18, 96.33, 50.85, 66.67, 89.49, 86.93, 99.33, 88.5, 85.78, 50.03, 87.9, 87.53, 88.12, 49.17, 85.1, 85.87, 89.12, 87.33, 86.37],
+        "timedOperationsPerSecond": 24.12
+      }
+    }
+  },
+  "current": {
+    "platform": "darwin-arm64",
+    "samples": 20,
+    "concurrency": 1,
+    "database": "postgres (PostgreSQL) 17.12",
+    "progressSearch": true,
+    "chrome": "159.0.8154.58",
+    "progressUI": {
+      "searches": [
+        [
+          "S-9",
+          "1"
+        ]
+      ],
+      "detailCancelled": true
+    },
+    "feedConcurrency": {
+      "staleMoveRejected": true,
+      "appendConflict": true,
+      "deleteConflict": true,
+      "claims": 1
+    },
+    "feedUI": {
+      "reads": [
+        "summary",
+        "recent",
+        "manual",
+        "manual",
+        "detail",
+        "summary",
+        "recent",
+        "manual",
+        "manual",
+        "summary",
+        "manual",
+        "summary",
+        "manual",
+        "targets",
+        "summary",
+        "manual"
+      ],
+      "manualDrag": true,
+      "conflictRollback": true,
+      "uploadAttempts": 2,
+      "appendedAt": 1006,
+      "batchTargets": 1
+    },
+    "dashboardUI": {
+      "invalidInputsRejected": true,
+      "caseLastPage": true,
+      "caseDetail": true,
+      "grantSearch": true,
+      "batchGrant": true,
+      "revoke": true,
+      "activityPicker": true,
+      "preview": true,
+      "apply": true,
+      "save": true,
+      "delete": true
+    },
+    "dashboardConcurrency": {
+      "grantBatchConflict": true,
+      "homeSaveConflict": true,
+      "activityMoveConflict": true
+    },
+    "conflictRollback": true,
+    "nodeServer": {
+      "cpuMs": 7332,
+      "peakRssKiB": 257296,
+      "loopDelayP95Ms": 11
+    },
+    "fixtureErrors": 0,
+    "build": {
+      "commit": "51f6408b644138df302ac174ca5a50061815c779",
+      "node": "v22.23.5",
+      "next": "16.0.10",
+      "buildMs": 9358,
+      "standaloneKiB": 72664,
+      "archiveBytes": 17220933
+    },
+    "scenarios": {
+      "courses": {
+        "summary": {
+          "firstMs": 16.01,
+          "p50": 1.34,
+          "valid": true,
+          "p95": 4.37,
+          "restCalls": 1,
+          "restBytes": 384
+        },
+        "first": {
+          "ms": 16.01,
+          "bytes": 544,
+          "rows": 2,
+          "restCalls": 1,
+          "restBytes": 384
+        },
+        "ms": [4.37, 2.94, 2.62, 2.87, 2.71, 1.79, 1.74, 10.03, 2.12, 1.34, 1.29, 1.29, 1.3, 1.2, 1.42, 1.18, 1.23, 1.16, 1.05, 1.16],
+        "timedOperationsPerSecond": 446.33
+      },
+      "courses/00000000-0000-4000-8000-000000000002/chapters": {
+        "summary": {
+          "firstMs": 3.77,
+          "p50": 1.72,
+          "valid": true,
+          "p95": 2.18,
+          "restCalls": 3,
+          "restBytes": 8877
+        },
+        "first": {
+          "ms": 3.77,
+          "bytes": 12814,
+          "rows": 100,
+          "restCalls": 3,
+          "restBytes": 8877
+        },
+        "ms": [2.01, 2.22, 1.65, 1.77, 1.73, 1.78, 1.77, 1.97, 2.18, 1.72, 1.59, 1.48, 1.42, 1.54, 1.61, 1.51, 1.51, 1.47, 1.73, 1.89],
+        "timedOperationsPerSecond": 578.87
+      },
+      "courses/00000000-0000-4000-8000-000000000002/users": {
+        "summary": {
+          "firstMs": 4.89,
+          "p50": 2.6,
+          "valid": true,
+          "p95": 3.15,
+          "restCalls": 2,
+          "restBytes": 6248
+        },
+        "first": {
+          "ms": 4.89,
+          "bytes": 6058,
+          "rows": 20,
+          "restCalls": 2,
+          "restBytes": 6248
+        },
+        "ms": [2.82, 2.93, 3.69, 2.82, 2.73, 2.35, 2.37, 2.62, 2.39, 2.31, 2.3, 2.34, 2.45, 2.52, 2.72, 2.61, 3.15, 2.85, 2.6, 2.57],
+        "timedOperationsPerSecond": 376.36
+      },
+      "feeds?category=true": {
+        "summary": {
+          "firstMs": 2.39,
+          "p50": 0.86,
+          "valid": true,
+          "p95": 0.99,
+          "restCalls": 1,
+          "restBytes": 85
+        },
+        "first": {
+          "ms": 2.39,
+          "bytes": 94,
+          "rows": 1,
+          "restCalls": 1,
+          "restBytes": 85
+        },
+        "ms": [1.05, 0.99, 0.86, 0.86, 0.98, 0.92, 0.9, 0.94, 0.89, 0.82, 0.78, 0.76, 0.85, 0.87, 0.97, 0.91, 0.82, 0.83, 0.82, 0.82],
+        "timedOperationsPerSecond": 1133.79
+      },
+      "feeds?limit=1000": {
+        "summary": {
+          "firstMs": 9.85,
+          "p50": 7.01,
+          "valid": true,
+          "p95": 9.46,
+          "restCalls": 2,
+          "restBytes": 599787
+        },
+        "first": {
+          "ms": 9.85,
+          "bytes": 599863,
+          "rows": 1000,
+          "restCalls": 2,
+          "restBytes": 599787
+        },
+        "ms": [13.53, 7.77, 9.12, 7.89, 9.46, 7.34, 6.75, 7.01, 6.79, 9.19, 8.86, 6.9, 6.71, 6.6, 6.4, 9.04, 6.62, 6.48, 6.29, 8.78],
+        "timedOperationsPerSecond": 126.96
+      },
+      "cases/list": {
+        "summary": {
+          "firstMs": 3.71,
+          "p50": 1.28,
+          "valid": true,
+          "p95": 1.6,
+          "restCalls": 1,
+          "restBytes": 6979
+        },
+        "first": {
+          "ms": 3.71,
+          "bytes": 6979,
+          "rows": 10,
+          "restCalls": 1,
+          "restBytes": 6979
+        },
+        "ms": [1.6, 1.52, 1.31, 1.54, 1.38, 1.47, 1.28, 1.29, 1.21, 1.48, 1.26, 1.21, 1.16, 1.14, 1.34, 1.16, 1.13, 1.19, 1.08, 2.04],
+        "timedOperationsPerSecond": 746.55
+      },
+      "activity/list": {
+        "summary": {
+          "firstMs": 2.57,
+          "p50": 1.36,
+          "valid": true,
+          "p95": 1.52,
+          "restCalls": 1,
+          "restBytes": 3623
+        },
+        "first": {
+          "ms": 2.57,
+          "bytes": 3623,
+          "rows": 20,
+          "restCalls": 1,
+          "restBytes": 3623
+        },
+        "ms": [1.48, 1.36, 1.52, 1.41, 1.37, 1.36, 1.34, 1.4, 1.58, 1.32, 1.23, 1.19, 1.28, 1.35, 1.38, 1.4, 1.26, 1.28, 1.33, 1.36],
+        "timedOperationsPerSecond": 735.29
+      },
+      "users/search?keyword=S-": {
+        "summary": {
+          "firstMs": 1.93,
+          "p50": 1.12,
+          "valid": true,
+          "p95": 1.44,
+          "restCalls": 2,
+          "restBytes": 711
+        },
+        "first": {
+          "ms": 1.93,
+          "bytes": 802,
+          "rows": 10,
+          "restCalls": 2,
+          "restBytes": 711
+        },
+        "ms": [1.14, 1.15, 1.25, 1.12, 1.16, 1.92, 1.12, 1.16, 1.08, 1.02, 1.39, 1.11, 1.11, 1.27, 1.44, 1.15, 1.1, 1.02, 1.1, 1.1],
+        "timedOperationsPerSecond": 836.47
+      },
+      "home/config": {
+        "summary": {
+          "firstMs": 1.92,
+          "p50": 0.94,
+          "valid": true,
+          "p95": 1.1,
+          "restCalls": 1,
+          "restBytes": 6393
+        },
+        "first": {
+          "ms": 1.92,
+          "bytes": 6393,
+          "restCalls": 1,
+          "restBytes": 6393
+        },
+        "ms": [1.1, 1, 0.99, 1.01, 1.02, 1.66, 0.9, 0.99, 0.93, 0.88, 0.86, 0.92, 0.95, 0.88, 0.92, 0.91, 1.04, 1.05, 0.93, 0.94],
+        "timedOperationsPerSecond": 1006.04
+      },
+      "home/versions": {
+        "summary": {
+          "firstMs": 1.62,
+          "p50": 1.08,
+          "valid": true,
+          "p95": 1.13,
+          "restCalls": 1,
+          "restBytes": 328
+        },
+        "first": {
+          "ms": 1.62,
+          "bytes": 328,
+          "rows": 3,
+          "restCalls": 1,
+          "restBytes": 328
+        },
+        "ms": [0.91, 0.92, 1.11, 1.08, 1.11, 1.12, 0.94, 0.88, 0.88, 1.44, 1.13, 1.02, 1, 0.95, 0.94, 1.09, 1.13, 1.11, 1.13, 1.11],
+        "timedOperationsPerSecond": 952.38
+      },
+      "progress-20": {
+        "summary": {
+          "firstMs": 4.22,
+          "p50": 1.43,
+          "valid": true,
+          "p95": 1.94,
+          "restCalls": 1,
+          "restBytes": 4153
+        },
+        "first": {
+          "ms": 4.22,
+          "bytes": 4153,
+          "correct": true,
+          "expected": {
+            "totalVideos": 100,
+            "totalStudents": 20,
+            "startedStudents": 20,
+            "completedVideos": 1000,
+            "averagePercent": 50
+          },
+          "observed": {
+            "totalVideos": 100,
+            "totalStudents": 20,
+            "averagePercent": 50,
+            "completedVideos": 1000,
+            "startedStudents": 20
+          },
+          "restCalls": 1,
+          "restBytes": 4153
+        },
+        "ms": [2.31, 1.94, 1.57, 1.54, 1.64, 1.53, 1.43, 1.38, 1.33, 1.35, 1.48, 1.37, 1.56, 1.46, 1.41, 1.31, 1.23, 1.47, 1.3, 1.24],
+        "timedOperationsPerSecond": 670.02
+      },
+      "progress-100": {
+        "summary": {
+          "firstMs": 3.11,
+          "p50": 1.98,
+          "valid": true,
+          "p95": 2.42,
+          "restCalls": 1,
+          "restBytes": 4156
+        },
+        "first": {
+          "ms": 3.11,
+          "bytes": 4156,
+          "correct": true,
+          "expected": {
+            "totalVideos": 100,
+            "totalStudents": 100,
+            "startedStudents": 100,
+            "completedVideos": 5000,
+            "averagePercent": 50
+          },
+          "observed": {
+            "totalVideos": 100,
+            "totalStudents": 100,
+            "averagePercent": 50,
+            "completedVideos": 5000,
+            "startedStudents": 100
+          },
+          "restCalls": 1,
+          "restBytes": 4156
+        },
+        "ms": [2.42, 2.06, 2.01, 2.03, 1.93, 2.02, 1.88, 1.92, 2.09, 1.93, 1.98, 1.89, 2.05, 2.18, 2.1, 2.51, 1.84, 1.94, 1.86, 1.87],
+        "timedOperationsPerSecond": 493.71
+      },
+      "progress-1000": {
+        "summary": {
+          "firstMs": 10.23,
+          "p50": 8.52,
+          "valid": true,
+          "p95": 8.97,
+          "restCalls": 1,
+          "restBytes": 4161
+        },
+        "first": {
+          "ms": 10.23,
+          "bytes": 4161,
+          "correct": true,
+          "expected": {
+            "totalVideos": 100,
+            "totalStudents": 1000,
+            "startedStudents": 1000,
+            "completedVideos": 50000,
+            "averagePercent": 50
+          },
+          "observed": {
+            "totalVideos": 100,
+            "totalStudents": 1000,
+            "averagePercent": 50,
+            "completedVideos": 50000,
+            "startedStudents": 1000
+          },
+          "restCalls": 1,
+          "restBytes": 4161
+        },
+        "ms": [8.7, 8.49, 8.97, 9.06, 8.67, 8.49, 8.56, 8.58, 8.58, 8.48, 8.12, 8.07, 8.52, 8.68, 8.53, 8.42, 8.28, 8.56, 8.4, 8.43],
+        "timedOperationsPerSecond": 117.24
+      },
+      "progress-10000": {
+        "summary": {
+          "firstMs": 71.29,
+          "p50": 70.26,
+          "valid": true,
+          "p95": 71.06,
+          "restCalls": 1,
+          "restBytes": 4166
+        },
+        "first": {
+          "ms": 71.29,
+          "bytes": 4166,
+          "correct": true,
+          "expected": {
+            "totalVideos": 100,
+            "totalStudents": 10000,
+            "startedStudents": 10000,
+            "completedVideos": 500000,
+            "averagePercent": 50
+          },
+          "observed": {
+            "totalVideos": 100,
+            "totalStudents": 10000,
+            "averagePercent": 50,
+            "completedVideos": 500000,
+            "startedStudents": 10000
+          },
+          "restCalls": 1,
+          "restBytes": 4166
+        },
+        "ms": [70.28, 69.74, 70.23, 70.3, 70.76, 70.18, 69.96, 70.38, 69.94, 70.29, 70, 70.38, 70.38, 71.06, 70.39, 69.76, 70.19, 70.26, 71.25, 69.92],
+        "timedOperationsPerSecond": 14.23
+      },
+      "feed-patch-500": {
+        "summary": {
+          "firstMs": 5.13,
+          "p50": 15.72,
+          "valid": true,
+          "p95": 16.36,
+          "restCalls": 1,
+          "restBytes": 75
+        },
+        "first": {
+          "ms": 5.13,
+          "bytes": 75,
+          "restCalls": 1,
+          "restBytes": 75
+        },
+        "ms": [3.68, 3.96, 3.85, 3.6, 15.72, 15.68, 15.86, 15.85, 15.59, 15.5, 15.75, 15.83, 15.81, 15.86, 15.73, 15.69, 16.67, 16.36, 15.71, 15.73],
+        "timedOperationsPerSecond": 74.51
+      },
+      "feed-summary": {
+        "summary": {
+          "firstMs": 1.56,
+          "p50": 1.07,
+          "valid": true,
+          "p95": 1.2,
+          "restCalls": 1,
+          "restBytes": 146
+        },
+        "first": {
+          "ms": 1.56,
+          "bytes": 146,
+          "restCalls": 1,
+          "restBytes": 146
+        },
+        "ms": [1.1, 1.08, 1.05, 1.08, 0.97, 0.95, 1.01, 1.12, 1.08, 1, 0.99, 1.06, 1, 1.09, 1.07, 1.2, 1.12, 1.04, 1.42, 1.09],
+        "timedOperationsPerSecond": 929.37
+      },
+      "feed-recent": {
+        "summary": {
+          "firstMs": 1.92,
+          "p50": 1.56,
+          "valid": true,
+          "p95": 1.77,
+          "restCalls": 1,
+          "restBytes": 7970
+        },
+        "first": {
+          "ms": 1.92,
+          "bytes": 7970,
+          "restCalls": 1,
+          "restBytes": 7970
+        },
+        "ms": [1.82, 1.75, 1.77, 1.67, 1.69, 1.6, 1.54, 1.56, 1.5, 1.56, 1.5, 1.5, 1.56, 1.55, 1.56, 1.53, 1.61, 1.64, 1.61, 1.67],
+        "timedOperationsPerSecond": 621.31
+      },
+      "feed-move-500": {
+        "summary": {
+          "firstMs": 14.82,
+          "p50": 14.88,
+          "valid": true,
+          "p95": 14.99,
+          "restCalls": 1,
+          "restBytes": 75
+        },
+        "first": {
+          "ms": 14.82,
+          "bytes": 75,
+          "restCalls": 1,
+          "restBytes": 75
+        },
+        "ms": [14.98, 14.91, 14.99, 14.93, 15.03, 14.81, 14.73, 14.92, 14.83, 14.97, 14.85, 14.86, 14.9, 14.84, 14.67, 14.87, 14.89, 14.95, 14.82, 14.88],
+        "timedOperationsPerSecond": 67.2
+      },
+      "dashboard-cases/list": {
+        "summary": {
+          "firstMs": 1.7,
+          "p50": 1.08,
+          "valid": true,
+          "p95": 1.81,
+          "restCalls": 1,
+          "restBytes": 6979
+        },
+        "first": {
+          "ms": 1.7,
+          "bytes": 6979,
+          "rows": 10,
+          "restCalls": 1,
+          "restBytes": 6979
+        },
+        "ms": [1.63, 1.33, 1.21, 1.07, 1, 1.08, 1.49, 1.13, 1.04, 1.1, 1.11, 1.81, 3, 1.29, 1.02, 1.02, 0.95, 0.96, 1.02, 1],
+        "timedOperationsPerSecond": 791.77
+      },
+      "dashboard-activity/list": {
+        "summary": {
+          "firstMs": 1.34,
+          "p50": 1.34,
+          "valid": true,
+          "p95": 2.19,
+          "restCalls": 1,
+          "restBytes": 3623
+        },
+        "first": {
+          "ms": 1.34,
+          "bytes": 3623,
+          "rows": 20,
+          "restCalls": 1,
+          "restBytes": 3623
+        },
+        "ms": [1.33, 1.26, 1.23, 1.43, 2.19, 1.75, 1.84, 3.61, 1.75, 1.4, 1.52, 1.4, 1.37, 1.25, 1.3, 1.34, 1.2, 1.22, 1.19, 1.22],
+        "timedOperationsPerSecond": 649.35
+      },
+      "dashboard-courses/00000000-0000-4000-8000-000000000002/users": {
+        "summary": {
+          "firstMs": 3.05,
+          "p50": 1.98,
+          "valid": true,
+          "p95": 2.22,
+          "restCalls": 2,
+          "restBytes": 6248
+        },
+        "first": {
+          "ms": 3.05,
+          "bytes": 6058,
+          "rows": 20,
+          "restCalls": 2,
+          "restBytes": 6248
+        },
+        "ms": [2.12, 2.02, 2.15, 2.11, 2.22, 1.96, 1.91, 2.03, 2.02, 1.96, 2.31, 1.97, 2.17, 2.02, 1.85, 1.82, 1.89, 1.86, 1.98, 1.82],
+        "timedOperationsPerSecond": 497.64
+      },
+      "dashboard-home/versions": {
+        "summary": {
+          "firstMs": 0.92,
+          "p50": 0.89,
+          "valid": true,
+          "p95": 1.22,
+          "restCalls": 1,
+          "restBytes": 328
+        },
+        "first": {
+          "ms": 0.92,
+          "bytes": 328,
+          "rows": 3,
+          "restCalls": 1,
+          "restBytes": 328
+        },
+        "ms": [0.8, 0.78, 0.89, 1.08, 0.9, 1.14, 1.09, 0.93, 0.86, 0.83, 0.86, 1.69, 1.22, 1.04, 1.07, 1.04, 0.88, 0.86, 0.83, 0.79],
+        "timedOperationsPerSecond": 1021.45
+      },
+      "dashboard-cases/list?page=1001": {
+        "summary": {
+          "firstMs": 6.63,
+          "p50": 4.49,
+          "valid": true,
+          "p95": 5.73,
+          "restCalls": 1,
+          "restBytes": 3523
+        },
+        "first": {
+          "ms": 6.63,
+          "bytes": 3523,
+          "rows": 5,
+          "restCalls": 1,
+          "restBytes": 3523
+        },
+        "ms": [4.9, 4.72, 4.62, 4.68, 4.78, 5.73, 5.88, 4.77, 4.48, 4.37, 4.37, 4.51, 4.41, 4.36, 4.4, 4.35, 4.49, 4.4, 4.47, 4.51],
+        "timedOperationsPerSecond": 214.59
+      },
+      "dashboard-activity/list?published=1&page=13": {
+        "summary": {
+          "firstMs": 1.27,
+          "p50": 1.03,
+          "valid": true,
+          "p95": 1.15,
+          "restCalls": 1,
+          "restBytes": 1922
+        },
+        "first": {
+          "ms": 1.27,
+          "bytes": 1922,
+          "rows": 10,
+          "restCalls": 1,
+          "restBytes": 1922
+        },
+        "ms": [1.12, 1.15, 1.09, 1.06, 1.07, 1.02, 0.94, 1, 0.95, 1.03, 1.1, 1.09, 1.01, 0.94, 1.01, 1.02, 0.91, 1.15, 1.14, 1.05],
+        "timedOperationsPerSecond": 959.23
+      },
+      "dashboard-courses/00000000-0000-4000-8000-000000000002/users?page=501": {
+        "summary": {
+          "firstMs": 5.21,
+          "p50": 4.54,
+          "valid": true,
+          "p95": 5.05,
+          "restCalls": 2,
+          "restBytes": 1758
+        },
+        "first": {
+          "ms": 5.21,
+          "bytes": 1568,
+          "rows": 5,
+          "restCalls": 2,
+          "restBytes": 1758
+        },
+        "ms": [5.06, 4.65, 4.54, 4.45, 4.5, 4.44, 4.59, 4.38, 4.58, 4.71, 4.61, 4.5, 5.05, 4.56, 4.47, 4.52, 4.53, 4.59, 4.4, 4.92],
+        "timedOperationsPerSecond": 217.27
+      },
+      "dashboard-courses/00000000-0000-4000-8000-000000000002/users?q=王": {
+        "summary": {
+          "firstMs": 3.5,
+          "p50": 3.25,
+          "valid": true,
+          "p95": 3.47,
+          "restCalls": 2,
+          "restBytes": 562
+        },
+        "first": {
+          "ms": 3.5,
+          "bytes": 372,
+          "rows": 1,
+          "restCalls": 2,
+          "restBytes": 562
+        },
+        "ms": [3.33, 3.36, 3.34, 3.36, 3.21, 3.08, 3.23, 3.25, 3.26, 3.32, 3.21, 3.14, 3.24, 3.37, 3.17, 3.1, 3.11, 3.96, 3.36, 3.47],
+        "timedOperationsPerSecond": 303.63
+      },
+      "dashboard-courses/00000000-0000-4000-8000-000000000002/users?q=00000001": {
+        "summary": {
+          "firstMs": 3.37,
+          "p50": 3.31,
+          "valid": true,
+          "p95": 4.64,
+          "restCalls": 2,
+          "restBytes": 562
+        },
+        "first": {
+          "ms": 3.37,
+          "bytes": 372,
+          "rows": 1,
+          "restCalls": 2,
+          "restBytes": 562
+        },
+        "ms": [3.35, 3.36, 3.18, 3.23, 3.29, 3.19, 3.22, 3.21, 3.41, 3.85, 4.06, 3.3, 3.31, 3.18, 3.27, 3.96, 4.64, 6.27, 3.81, 3.54],
+        "timedOperationsPerSecond": 275.37
+      },
+      "feed-drag-500": {
+        "summary": {
+          "firstMs": 107.19,
+          "p50": 107.4,
+          "valid": true,
+          "p95": 111.81,
+          "restCalls": 1,
+          "restBytes": 75,
+          "uiP95": 175.03
+        },
+        "first": {
+          "ms": 107.19,
+          "uiMs": 172.26,
+          "writes": 1,
+          "httpCalls": 1,
+          "restCalls": 1,
+          "restBytes": 75
+        },
+        "ms": [107.4, 106.32, 110.77, 112.78, 105.82, 108.28, 105.1, 111.81, 110.32, 107.88, 110.74, 104.84, 103.99, 104.19, 106.39, 107.58, 108.78, 106, 108.45, 104.9],
+        "uiMs": [171.01, 170.59, 175.47, 175.03, 168.83, 171.5, 167.02, 173.71, 172.27, 171.21, 172.96, 167.23, 164.68, 167.23, 169.91, 169.58, 171.13, 169.33, 174.95, 168.18],
+        "timedOperationsPerSecond": 9.29
+      },
+      "activity-drag-20": {
+        "summary": {
+          "firstMs": 6.45,
+          "p50": 5.32,
+          "valid": true,
+          "p95": 7.56,
+          "restCalls": 1,
+          "restBytes": 3609,
+          "uiP95": 17.23
+        },
+        "first": {
+          "ms": 6.45,
+          "uiMs": 11.21,
+          "domNodes": 711,
+          "httpCalls": 1,
+          "writes": 1,
+          "restCalls": 1,
+          "restBytes": 3609
+        },
+        "ms": [9.48, 5, 5.34, 5.09, 6.67, 5.92, 5.21, 4.99, 4.98, 4.88, 4.86, 5.23, 5.86, 5.29, 5.35, 5.46, 7.56, 5.38, 5.32, 6.19],
+        "uiMs": [17.23, 8.82, 9.2, 8.95, 11.37, 20.62, 9.02, 9.1, 9.84, 9.7, 8.68, 9.04, 9.7, 10.44, 11.43, 9.99, 12.33, 9.22, 9.31, 10.08],
+        "timedOperationsPerSecond": 175.35
+      },
+      "activity-rank-100": {
+        "summary": {
+          "firstMs": 20.25,
+          "p50": 19.4,
+          "valid": true,
+          "p95": 23.07,
+          "restCalls": 1,
+          "restBytes": 3630,
+          "uiP95": 30.4
+        },
+        "first": {
+          "ms": 20.25,
+          "uiMs": 27.24,
+          "domNodes": 719,
+          "httpCalls": 1,
+          "writes": 1,
+          "restCalls": 1,
+          "restBytes": 3630
+        },
+        "ms": [19.4, 11.54, 11.75, 22.27, 18.95, 19.8, 9.38, 20.11, 23.67, 22.06, 20.08, 19.79, 19.6, 9.29, 16.94, 9.23, 18.57, 23.07, 16.88, 20.92],
+        "uiMs": [26.26, 18.93, 18.11, 29.26, 25.23, 27.87, 27.83, 26.15, 29.84, 29.63, 27.48, 27.15, 25.61, 16.63, 23.17, 16.26, 25.36, 30.4, 23.22, 36.95],
+        "timedOperationsPerSecond": 56.61
+      },
+      "activity-rank-500": {
+        "summary": {
+          "firstMs": 13.93,
+          "p50": 17.47,
+          "valid": true,
+          "p95": 22.53,
+          "restCalls": 1,
+          "restBytes": 3669,
+          "uiP95": 30.2
+        },
+        "first": {
+          "ms": 13.93,
+          "uiMs": 20.18,
+          "domNodes": 720,
+          "httpCalls": 1,
+          "writes": 1,
+          "restCalls": 1,
+          "restBytes": 3669
+        },
+        "ms": [17.03, 22.53, 21.86, 15.41, 19.23, 17.47, 14.19, 18.17, 17.11, 20.96, 15.25, 18.58, 20.75, 15.96, 22.73, 11.88, 17.49, 10.36, 15.96, 20.87],
+        "uiMs": [23.43, 28.57, 29.76, 21.47, 25.57, 29.09, 20.56, 24.62, 23.4, 27.21, 21.45, 24.67, 32.67, 22.06, 30.2, 17.86, 23.81, 17.5, 22.15, 27.21],
+        "timedOperationsPerSecond": 56.53
+      }
+    }
+  },
+  "navigationBefore": {
+    "platform": "darwin-arm64",
+    "samples": 20,
+    "concurrency": 1,
+    "database": "postgres (PostgreSQL) 17.12",
+    "chrome": "159.0.8154.58",
+    "nodeServer": {
+      "cpuMs": 1206,
+      "peakRssKiB": 198432,
+      "loopDelayP95Ms": 12
+    },
+    "fixtureErrors": 0,
+    "build": {
+      "commit": "ee056c61e6d8aa501c3d59c2e5846543022669ee",
+      "node": "v22.23.5",
+      "next": "16.0.10",
+      "buildMs": 9019,
+      "standaloneKiB": 72656,
+      "archiveBytes": 17211115
+    },
+    "navigation": {
+      "first": {
+        "catalog": {
+          "ready": 209,
+          "paint": 38,
+          "network": [
+            [
+              "me",
+              23,
+              58
+            ],
+            [
+              "courses",
+              59,
+              84
+            ],
+            [
+              "chapters",
+              86,
+              157
+            ]
+          ],
+          "event": 0,
+          "long": [],
+          "database": [
+            [
+              "users",
+              0,
+              23.92
+            ],
+            [
+              "courses",
+              30.43,
+              51.6
+            ],
+            [
+              "courses",
+              57.89,
+              78.98
+            ],
+            [
+              "chapters_category",
+              80.28,
+              101.89
+            ],
+            [
+              "course_chapters",
+              102.74,
+              124.81
+            ]
+          ]
+        },
+        "home": {
+          "ready": 115,
+          "paint": 31,
+          "network": [
+            [
+              "me",
+              18,
+              41
+            ],
+            [
+              "config",
+              18,
+              46
+            ],
+            [
+              "versions",
+              18,
+              47
+            ],
+            [
+              "courses",
+              58,
+              84
+            ]
+          ],
+          "event": 32,
+          "long": [],
+          "database": [
+            [
+              "users",
+              0,
+              20.6
+            ],
+            [
+              "rpc/read_home_version",
+              3.99,
+              25.26
+            ],
+            [
+              "rpc/dashboard_home_versions",
+              5.66,
+              25.78
+            ],
+            [
+              "courses",
+              41.65,
+              62.69
+            ]
+          ]
+        }
+      },
+      "waitMs": 20,
+      "catalog": {
+        "ready": [166, 164, 167, 164, 160, 165, 164, 160, 165, 162, 145, 161, 162, 164, 163, 160, 166, 163, 165, 164],
+        "paint": [29, 27, 31, 25, 27, 30, 26, 30, 28, 32, 28, 29, 27, 27, 24, 29, 31, 30, 27, 28],
+        "event": [32, 32, 32, 24, 32, 32, 24, 32, 32, 32, 32, 32, 32, 32, 24, 32, 32, 32, 32, 32],
+        "long": [],
+        "readyP95": 166,
+        "paintP75": 30,
+        "eventP75": 32
+      },
+      "home": {
+        "ready": [97, 101, 99, 100, 99, 101, 94, 99, 100, 95, 103, 100, 98, 98, 95, 98, 100, 94, 101, 99],
+        "paint": [33, 34, 30, 29, 31, 34, 30, 36, 32, 33, 36, 36, 31, 34, 31, 32, 33, 32, 30, 36],
+        "event": [32, 32, 32, 32, 32, 32, 32, 40, 32, 32, 40, 40, 32, 40, 32, 32, 32, 32, 32, 40],
+        "long": [],
+        "readyP95": 101,
+        "paintP75": 34,
+        "eventP75": 32
+      }
+    }
+  },
+  "navigationAfter": {
+    "platform": "darwin-arm64",
+    "samples": 20,
+    "concurrency": 1,
+    "database": "postgres (PostgreSQL) 17.12",
+    "chrome": "159.0.8154.58",
+    "nodeServer": {
+      "cpuMs": 1696,
+      "peakRssKiB": 202096,
+      "loopDelayP95Ms": 11
+    },
+    "fixtureErrors": 0,
+    "build": {
+      "commit": "51f6408b644138df302ac174ca5a50061815c779",
+      "node": "v22.23.5",
+      "next": "16.0.10",
+      "buildMs": 10006,
+      "standaloneKiB": 72664,
+      "archiveBytes": 17220856
+    },
+    "navigation": {
+      "first": {
+        "catalog": {
+          "ready": 134,
+          "paint": 41,
+          "network": [
+            [
+              "courses",
+              27,
+              60
+            ],
+            [
+              "chapters",
+              61,
+              111
+            ]
+          ],
+          "event": 24,
+          "long": [],
+          "database": [
+            [
+              "courses",
+              0,
+              22.69
+            ],
+            [
+              "courses",
+              29.64,
+              51.21
+            ],
+            [
+              "course_chapters",
+              52.66,
+              74.04
+            ],
+            [
+              "chapters_category",
+              52.71,
+              74.12
+            ]
+          ]
+        },
+        "home": {
+          "ready": 79,
+          "paint": 30,
+          "network": [
+            [
+              "config",
+              21,
+              48
+            ],
+            [
+              "versions",
+              22,
+              50
+            ],
+            [
+              "courses",
+              22,
+              49
+            ]
+          ],
+          "event": 32,
+          "long": [],
+          "database": [
+            [
+              "rpc/read_home_version",
+              0,
+              22.19
+            ],
+            [
+              "rpc/dashboard_home_versions",
+              3.33,
+              24.04
+            ],
+            [
+              "courses",
+              3.47,
+              23.74
+            ]
+          ]
+        }
+      },
+      "checks": {
+        "failedScopeHidden": true,
+        "draftRetained": true,
+        "manualRefresh": true,
+        "noStaleChapters": true,
+        "scopeCoalesced": true,
+        "changedOwner": true,
+        "changedAccount": true,
+        "changedApp": true,
+        "logout": true,
+        "externalProgress": true,
+        "revocation": true,
+        "reloadedLists": true
+      },
+      "waitMs": 20,
+      "catalog": {
+        "ready": [115, 114, 114, 111, 110, 115, 114, 111, 116, 112, 112, 115, 113, 114, 114, 113, 111, 113, 115, 113],
+        "paint": [33, 30, 32, 28, 28, 32, 32, 28, 30, 27, 30, 31, 29, 30, 29, 29, 27, 31, 29, 28],
+        "event": [32, 32, 32, 32, 32, 32, 32, 32, 32, 24, 32, 32, 32, 32, 32, 32, 24, 32, 32, 32],
+        "long": [],
+        "readyP95": 115,
+        "paintP75": 31,
+        "eventP75": 32
+      },
+      "home": {
+        "ready": [64, 65, 65, 62, 67, 65, 68, 67, 65, 67, 62, 79, 81, 81, 65, 65, 64, 62, 61, 64],
+        "paint": [29, 31, 31, 29, 31, 32, 31, 32, 29, 31, 29, 28, 29, 29, 30, 29, 30, 27, 27, 30],
+        "event": [32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32, 32],
+        "long": [],
+        "readyP95": 81,
+        "paintP75": 31,
+        "eventP75": 32
+      }
+    }
+  },
+  "rollback": {
+    "platform": "darwin-arm64",
+    "samples": 1,
+    "concurrency": 1,
+    "database": "postgres (PostgreSQL) 17.12",
+    "chrome": "159.0.8154.58",
+    "nodeServer": {
+      "cpuMs": 584,
+      "peakRssKiB": 187312,
+      "loopDelayP95Ms": 12
+    },
+    "fixtureErrors": 0,
+    "build": {
+      "commit": "ee056c61e6d8aa501c3d59c2e5846543022669ee",
+      "node": "v22.23.5",
+      "next": "16.0.10",
+      "buildMs": 8794,
+      "standaloneKiB": 72656,
+      "archiveBytes": 17210646
+    },
+    "navigation": {
+      "first": {
+        "catalog": {
+          "ready": 181,
+          "paint": 38,
+          "network": [
+            [
+              "me",
+              23,
+              57
+            ],
+            [
+              "courses",
+              58,
+              82
+            ],
+            [
+              "chapters",
+              84,
+              153
+            ]
+          ],
+          "event": 16,
+          "long": [],
+          "database": [
+            [
+              "users",
+              0,
+              22.87
+            ],
+            [
+              "courses",
+              28.87,
+              49.01
+            ],
+            [
+              "courses",
+              54.85,
+              75.96
+            ],
+            [
+              "chapters_category",
+              77.09,
+              98.65
+            ],
+            [
+              "course_chapters",
+              99.52,
+              120.6
+            ]
+          ]
+        },
+        "home": {
+          "ready": 117,
+          "paint": 31,
+          "network": [
+            [
+              "me",
+              22,
+              47
+            ],
+            [
+              "config",
+              23,
+              49
+            ],
+            [
+              "versions",
+              23,
+              52
+            ],
+            [
+              "courses",
+              65,
+              90
+            ]
+          ],
+          "event": 16,
+          "long": [],
+          "database": [
+            [
+              "users",
+              0,
+              21.6
+            ],
+            [
+              "rpc/read_home_version",
+              2.26,
+              22.84
+            ],
+            [
+              "rpc/dashboard_home_versions",
+              5.55,
+              26.23
+            ],
+            [
+              "courses",
+              42.35,
+              63.97
+            ]
+          ]
+        }
+      },
+      "waitMs": 20,
+      "catalog": {
+        "ready": [165],
+        "paint": [33],
+        "event": [16],
+        "long": []
+      },
+      "home": {
+        "ready": [96],
+        "paint": [29],
+        "event": [16],
+        "long": []
+      }
+    }
+  },
+  "isolated": {
+    "migrations": [
+      "004_activity_order",
+      "005_learning_progress",
+      "006_feed_order",
+      "007_feed_pages",
+      "008_dashboard_lists",
+      "009_course_grants",
+      "010_home_versions",
+      "011_dashboard_indexes"
+    ],
+    "postgres": "postgres (PostgreSQL) 17.12",
+    "before": {
+      "progress": 500000,
+      "grants": 10000,
+      "feeds": 1105,
+      "rank": 1,
+      "no_claims": true,
+      "routines": 1
+    },
+    "indices": [
+      "activities_pkey",
+      "cases_pkey",
+      "course_authorizations_course_id_idx",
+      "course_authorizations_end_date_idx",
+      "course_authorizations_pkey",
+      "course_authorizations_status_idx",
+      "course_authorizations_user_id_idx",
+      "course_chapters_pkey",
+      "course_learning_progress_pkey",
+      "course_learning_progress_unique",
+      "courses_pkey",
+      "feeds_category_pkey",
+      "feeds_pkey",
+      "home_config_versions_pkey",
+      "home_configs_pkey",
+      "idx_learning_progress_course_user",
+      "idx_learning_progress_course_video",
+      "idx_learning_progress_last_viewed",
+      "users_pkey"
+    ],
+    "sharedBuffers": "128MB",
+    "newIndices": [
+      "feed_analysis_claims_pkey",
+      "p09_cases",
+      "p09_grants",
+      "p09_versions"
+    ],
+    "postgrest": "PostgREST 16.8",
+    "firstAfterRestart": {
+      "concurrency": 1,
+      "times": [75.37],
+      "errors": 0
+    },
+    "repeated": [
+      {
+        "concurrency": 1,
+        "times": [70.71, 70.75, 69.96, 69.51, 69.99, 71.08, 70.26, 70.57, 70.1, 70.06, 70.1, 70.06, 69.95, 69.83, 69.87, 69.59, 69.96, 70.1, 69.62, 69.05],
+        "errors": 0,
+        "p95": 70.75,
+        "rps": 14.27
+      },
+      {
+        "concurrency": 4,
+        "times": [82.32, 85.29, 88.99, 89.11, 75.03, 81.62, 84.44, 93.15, 75.44, 80.05, 80.85, 82.35, 74.89, 80.09, 80.25, 80.95, 75.04, 77.55, 80.83, 81.81, 76.2, 77.43, 78.96, 80.97, 77, 78.58, 83.78, 85.89, 77.38, 77.69, 77.93, 86.54, 75.51, 76.43, 79.93, 82.22, 76.14, 76.52, 79.02, 85.08],
+        "errors": 0,
+        "p95": 88.99,
+        "rps": 47.15
+      },
+      {
+        "concurrency": 8,
+        "times": [85.02, 85.94, 87.26, 89.16, 89.64, 89.72, 92.09, 93.55, 83.71, 84.33, 85.51, 85.63, 86.69, 86.88, 87.67, 87.8, 82.6, 82.76, 83.02, 84.66, 85.23, 85.32, 85.57, 85.77, 82.63, 82.82, 82.89, 82.96, 83.37, 83.63, 83.83, 83.9, 79.59, 80.96, 81.05, 81.17, 83.03, 83.15, 83.68, 84.3],
+        "errors": 0,
+        "p95": 89.72,
+        "rps": 91.86
+      }
+    ],
+    "limit": {
+      "count": 1105,
+      "received": 1000
+    },
+    "denials": {
+      "anon course_learning_report": [
+        401,
+        "42501"
+      ],
+      "anon read_feed_page": [
+        401,
+        "42501"
+      ],
+      "anon save_feed_order": [
+        401,
+        "42501"
+      ],
+      "anon claim_feed_analysis": [
+        401,
+        "42501"
+      ],
+      "authenticated course_learning_report": [
+        403,
+        "42501"
+      ],
+      "authenticated read_feed_page": [
+        403,
+        "42501"
+      ],
+      "authenticated save_feed_order": [
+        403,
+        "42501"
+      ],
+      "authenticated claim_feed_analysis": [
+        403,
+        "42501"
+      ]
+    },
+    "manualRows": 1105,
+    "claims": {
+      "simultaneous": [
+        false,
+        true
+      ],
+      "recovered": true
+    },
+    "revokedStudent": {
+      "detail": "P0401",
+      "students": 9999
+    },
+    "changed": {
+      "progress": 500000,
+      "grants": 10001,
+      "feeds": 1105,
+      "rank": 500,
+      "no_claims": false,
+      "routines": 24
+    },
+    "restored": {
+      "progress": 500000,
+      "grants": 10000,
+      "feeds": 1105,
+      "rank": 1,
+      "no_claims": true,
+      "routines": 1
+    },
+    "reapplied": true,
+    "wechat": {
+      "afterSync": 502,
+      "originalRestored": true
+    }
+  }
+}

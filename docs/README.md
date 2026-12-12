@@ -588,6 +588,8 @@ npx tsc --noEmit
 
 ### 性能优化
 
+[方案](./performance/PLAN.md) · [执行清单](./performance/TODO.md) · [P12 与首轮隔离验收](./performance/P12.md)
+
 - 优化数据库查询
 - 优化 API 响应时间
 - 优化前端渲染性能
