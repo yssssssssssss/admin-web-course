@@ -106,13 +106,13 @@ export const UserTable: React.FC<UserTableProps> = ({
                 <div className="flex items-center">
                   {user.avatar_url ? (
                     <LazyImage src={user.avatar_url} alt={user.user_name} width={32} height={32}
-                      className="w-8 h-8 rounded-full mr-2" errorPlaceholder={user.user_name.charAt(0)} />
+                      className="w-8 h-8 shrink-0 rounded-full mr-2" errorPlaceholder={user.user_name.charAt(0)} />
                   ) : (
-                    <div className="w-8 h-8 rounded-full bg-white/10 flex items-center justify-center text-white/60 text-xs mr-2">
+                    <div className="w-8 h-8 shrink-0 rounded-full bg-white/10 flex items-center justify-center text-white/60 text-xs mr-2">
                       {user.user_name.charAt(0)}
                     </div>
                   )}
-                  <span className="text-sm text-white">{user.user_name}</span>
+                  <span className="truncate text-sm text-white" title={user.user_name}>{user.user_name}</span>
                 </div>
               </div>
               

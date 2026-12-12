@@ -31,6 +31,7 @@
     "react": "^19.2.3",
     "react-dom": "^19.2.3",
     "react-window": "^2.2.3",
+    "sharp": "0.34.5",
     "tcplayer.js": "^5.3.4",
     "tencentcloud-sdk-nodejs": "^4.1.144",
     "video.js": "^8.23.4",

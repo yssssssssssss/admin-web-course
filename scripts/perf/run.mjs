@@ -335,7 +335,7 @@ try {
   if(images){
     browser=await chromium.launch({channel:'chrome',headless:true,args:['--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1']});
     report.chrome=browser.version();
-    report.images=await images.measureImages({browser,db,base,token,samples,sources:imageSources,baseline:values['image-baseline']});
+    report.images=await images.measureImages({browser,db,base,token,samples,release,sources:imageSources,baseline:values['image-baseline']});
   }else await drive(base);
   app.kill('SIGTERM');
   await once(app,'exit');

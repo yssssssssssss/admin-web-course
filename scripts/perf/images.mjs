@@ -114,8 +114,41 @@ async function snapshot(page){
   });
 }
 
+// Compare the pixels actually returned to Chrome with the same local original
+// downsampled directly to its on-screen physical size. Never request originals
+// just for comparison during measured page views.
+function qualityCheck(page,release) {
+  const responses=new Map();
+  const records={};
+  page.on('response',response=>{
+    if(response.request().resourceType()==='image') responses.set(response.url(),response);
+  });
+  const check=async (name,image)=>{
+    const {url,width,height}=await image.evaluate(img=>({
+      url:img.currentSrc,width:Math.round(img.clientWidth*devicePixelRatio),height:Math.round(img.clientHeight*devicePixelRatio),
+    }));
+    if(name==='avatar') assert.equal(width,height,'the student avatar should stay square');
+    const response=responses.get(url);
+    assert(response,'missing response for '+name);
+    const bytes=await response.body();
+    const source=new URL(url).searchParams.get('url');
+    assert.match(source,/^\/images\/p10\/[a-z]+-\d+\.jpg$/);
+    const ref=readFileSync(join(release,'public',source));
+    const info=await sharp(bytes).metadata();
+    assert(info.width>=width && info.height>=height,`${name} is upscaled at ${width}x${height}`);
+    const pixels=data=>sharp(data).resize(width,height,{fit:'cover'}).removeAlpha().raw().toBuffer();
+    const expected=await pixels(ref),actual=await pixels(bytes);
+    assert.equal(actual.length,expected.length);
+    let sum=0;
+    for(let i=0;i<actual.length;i++) sum+=(actual[i]-expected[i])**2;
+    records[name]={display:[width,height],file:[info.width,info.height],format:info.format,bytes:bytes.length,
+      psnrDb:sum===0 ? 'identical' : Number((10*Math.log10(255*255*actual.length/sum)).toFixed(2))};
+  };
+  return {records,check};
+}
+
 const visible=img=>img.evaluate(el=>el.complete && el.naturalWidth>0);
-async function feed(page,base){
+async function feed(page,base,check){
   await page.goto(base+'/feeds');
   const title=page.getByRole('heading',{name:'Fixture',exact:true});
   await title.waitFor();
@@ -126,6 +159,7 @@ async function feed(page,base){
   await rows.first().locator('img').waitFor();
   const expanded=await snapshot(page);
   assert(await visible(rows.first().locator('img')),await rows.first().locator('img').evaluate(el=>el.outerHTML));
+  await check?.('feed',rows.first().locator('img'));
   await rows.last().scrollIntoViewIfNeeded();
   const last=rows.last().locator('img');
   await last.waitFor();
@@ -141,7 +175,7 @@ async function feed(page,base){
   return {collapsed,expanded,scrolled,preview};
 }
 
-async function landing(page,base){
+async function landing(page,base,check){
   await page.goto(base+'/');
   await page.waitForFunction(()=>window.imageMetrics.heroLcp &&
     performance.getEntriesByType('resource').some(r=>r.name.includes('hero-1.jpg')));
@@ -151,16 +185,18 @@ async function landing(page,base){
   await avatar.waitFor();
   const students=await snapshot(page);
   assert(await visible(avatar),await avatar.evaluate(img=>img.currentSrc));
+  await check?.('student',avatar);
   const stories=page.getByRole('heading',{name:'王牌产品'});
   await stories.scrollIntoViewIfNeeded();
   const product=page.locator('img[alt^="功能"]').first();
   await product.waitFor();
   const products=await snapshot(page);
   assert(await visible(product));
+  await check?.('product',product);
   return {initial,students,products};
 }
 
-async function dashboardImages(page,base) {
+async function dashboardImages(page,base,check) {
   await page.goto(base+'/course-authorization');
   const cover=page.getByAltText('Fixture 封面');
   await cover.waitFor();
@@ -169,16 +205,19 @@ async function dashboardImages(page,base) {
   const grants=await snapshot(page);
   assert(await visible(cover) && await visible(avatar));
   assert.equal(grants.originals,0,'cover and student avatar must request thumbnails');
+  await check('cover',cover);
+  await check('avatar',avatar);
   await page.goto(base+'/cases');
   const author=page.locator('tbody tr img').first();
   await author.waitFor();
   const cases=await snapshot(page);
   assert(await visible(author));
   assert.equal(cases.originals,0,'case authors use thumbnails');
+  await check('author',author);
   return {grants,cases};
 }
 
-export async function measureImages({browser,db,base,token,samples,sources,baseline}){
+export async function measureImages({browser,db,base,token,samples,sources,release,baseline}){
   await db.configure.images();
   const data=[];
   for(let i=0;i<=samples;i++){
@@ -219,7 +258,19 @@ export async function measureImages({browser,db,base,token,samples,sources,basel
       await checks.addInitScript(observe);
       const page=await checks.newPage();
       page.setDefaultTimeout(10000);
-      report.dashboard=await dashboardImages(page,base);
+      const quality=qualityCheck(page,release);
+      report.dashboard=await dashboardImages(page,base,quality.check);
+      await feed(page,base,quality.check);
+      await page.setViewportSize({width:390,height:844});
+      report.mobile=await landing(page,base,quality.check);
+      report.quality2x=quality.records;
+      console.error('2x pixel checks',quality.records);
+      const noScript=await browser.newPage({javaScriptEnabled:false});
+      try {
+        await noScript.goto(base+'/');
+        assert.equal(await noScript.locator('img[alt="小圆子"]').count(),1,'public images must remain accessible without hydration');
+        report.noScript=true;
+      } finally {await noScript.close();}
     }finally{await checks.close();}
   }
   return report;

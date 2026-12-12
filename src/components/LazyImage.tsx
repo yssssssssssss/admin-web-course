@@ -127,6 +127,13 @@ function ImageSlot({
       ) : state !== 'loaded' && (
         <span aria-hidden className="absolute inset-0 bg-current/5">{placeholder}</span>
       )}
+      {src && !active && (
+        <noscript>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={src} alt={alt} width={width} height={height} loading="lazy"
+            className="absolute inset-0 h-full w-full object-cover" />
+        </noscript>
+      )}
       {image && (
         // getImageProps supplies Next's selected sizes, srcSet and fallback src in one render.
         // eslint-disable-next-line @next/next/no-img-element
