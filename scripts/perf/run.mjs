@@ -82,7 +82,7 @@ async function drive(base) {
     return {ms,bytes:buf.byteLength,json:JSON.parse(Buffer.from(buf))};
   };
   if (enabled('read')) {
-    db.configure.feeds(10000);
+    await db.configure.feeds(10000);
     await db.configure.activities(500);
     for (const path of ['courses','courses/'+course+'/chapters','courses/'+course+'/users',
       'feeds?category=true','feeds?limit=1000','cases/list','activity/list',
@@ -112,11 +112,11 @@ async function drive(base) {
   }
   if (enabled('feed')) {
     let feeds;
-    await measure('feed-patch-500',()=>{feeds=db.configure.feeds(500);},async () => {
+    await measure('feed-patch-500',async ()=>{feeds=await db.configure.feeds(500);},async () => {
       const updates = feeds.map(({id},i)=>({id,sort_number:i===0 ? 500 : i}));
       const {ms,bytes,json} = await api('feeds',{updates});
       assert(json.success);
-      assert.deepEqual(feeds.map(f=>f.sort_number),updates.map(u=>u.sort_number));
+      assert.deepEqual((await db.feedOrder()).map(f=>f.sort_number),updates.map(u=>u.sort_number));
       return {ms,bytes};
     });
   }

@@ -1,15 +1,16 @@
 // Small, loopback-only PostgREST double. Unknown routes fail rather than
-// forwarding to a real project. Activity and learning progress RPCs execute real SQL.
+// forwarding to a real project. Activity, Feed and learning progress RPCs execute real SQL.
 import {PGlite} from '@electric-sql/pglite';
 import {createServer} from 'node:http';
 import {readFileSync, existsSync} from 'node:fs';
 import {once} from 'node:events';
+import {category,installFeeds,seedFeeds} from '../support/feeds.mjs';
 import {installProgress,seedProgress} from '../support/progress.mjs';
 
 const uuid = n => '00000000-0000-4000-8000-' + String(n).padStart(12, '0');
 export const owner = uuid(1);
 export const course = uuid(2);
-const category = uuid(3);
+
 const rows = (n, fn) => Array.from({length:n}, (_, i) => fn(i+1));
 const cap = 1000;
 const student = n => uuid(n+10000);
@@ -25,7 +26,13 @@ export async function fixture(dir, db = new PGlite()) {
   if (existsSync(migration)) await db.exec(readFileSync(migration, 'utf8'));
   const progressSQL = existsSync(dir+'/migration/sql/005_learning_progress.sql');
   if (progressSQL) await installProgress(db,dir);
+  const feedSQL = existsSync(dir+'/migration/sql/006_feed_order.sql');
+  const feedPages = existsSync(dir+'/migration/sql/007_feed_pages.sql');
+  if (feedSQL) await installFeeds(db,dir);
   let feeds = [];
+  const feedOrder = async () => feedSQL
+    ? (await db.query('select id,sort_number from feeds order by id')).rows
+    : feeds;
   let students = 100;
   const counters = {requests:0, bytes:0, errors:0};
   const order = async () => (await db.query('select * from activities order by sort_number, id')).rows;
@@ -36,7 +43,8 @@ export async function fixture(dir, db = new PGlite()) {
         select ('00000000-0000-4000-8000-'||lpad(i::text,12,'0'))::uuid,$1,i,'A-'||i
         from generate_series(1,$2::int) i`, [owner,n]);
     },
-    feeds(n) {
+    async feeds(n) {
+      if (feedSQL) await seedFeeds(db,n);
       feeds = rows(n, i => ({id:uuid(i+100),category_id:category,sort_number:i,
         feed_title:'F-'+i, prompt_top:'x'.repeat(128),status:true}));
       return feeds;
@@ -82,6 +90,12 @@ export async function fixture(dir, db = new PGlite()) {
       const result = await db.query('select save_activity_order($1,$2,$3) as n',
         [body.p_actor,body.p_ids,JSON.stringify(body.p_expected)]);
       return send(result.rows[0].n);
+    }
+    if (req.method === 'POST' && table === 'rpc/save_feed_order') {
+      const result = await db.query('select save_feed_order($1,$2,$3,$4,$5,$6,$7,$8) as value',
+        [body.p_actor,body.p_category,body.p_move,body.p_target,body.p_after,body.p_expected,
+          body.p_updates ? JSON.stringify(body.p_updates) : null,body.p_repair]);
+      return send(result.rows[0].value);
     }
     if (req.method === 'PATCH' && table === 'feeds') {
       const row = feeds.find(f => f.id === eq('id'));
@@ -133,6 +147,6 @@ export async function fixture(dir, db = new PGlite()) {
   });
   server.listen(0,'127.0.0.1');
   await once(server,'listening');
-  return {url:'http://127.0.0.1:'+server.address().port, configure, counters, order, progressSQL,
+  return {url:'http://127.0.0.1:'+server.address().port, configure, counters, order, progressSQL, feedOrder, feedPages,
     async close() {server.close(); server.closeAllConnections(); await db.close();}};
 }

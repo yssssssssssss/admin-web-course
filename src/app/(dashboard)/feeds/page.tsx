@@ -396,10 +396,11 @@ export default function FeedsPage() {
     if (isFixingSortNumbers) return;
     setIsFixingSortNumbers(true);
     try {
-      const url = categoryId
-        ? `/api/feeds?fixDuplicates=true&categoryId=${encodeURIComponent(categoryId)}&limit=1`
-        : `/api/feeds?fixDuplicates=true&limit=1`;
-      const resp = await fetch(url);
+      const resp = await fetch('/api/feeds', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'repair', categoryId }),
+      });
       const data = await resp.json().catch(() => ({}));
       if (!resp.ok) {
         throw new Error(data?.error || `修复失败: ${resp.status}`);
@@ -1189,8 +1190,10 @@ export default function FeedsPage() {
   // 切换feed状态
   const handleToggleFeedStatus = async (feed: Feed) => {
     try {
-      const response = await fetch(`/api/feeds?toggleStatus=true&id=${feed.id}`, {
-        method: 'GET'
+      const response = await fetch('/api/feeds', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: feed.id, status: !feed.status })
       });
       
       const data = await response.json();
