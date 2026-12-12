@@ -13,7 +13,13 @@ export async function localPostgres(bin) {
     env:{PATH:process.env.PATH,LANG:'C',HOME:socket},encoding:'utf8',
   });
   let started = false;
-  const client = new Client({host:socket,port:5432,user:'postgres',database:'postgres',ssl:false});
+  const connection = {host:socket,port:5432,user:'postgres',database:'postgres',ssl:false};
+  const client = new Client(connection);
+  const connect = async () => {
+    const peer = new Client(connection);
+    await peer.connect();
+    return peer;
+  };
   const close = async () => {
     await client.end();
     if (started) run('pg_ctl','-D',data,'-m','fast','-w','stop');
@@ -24,7 +30,7 @@ export async function localPostgres(bin) {
     run('pg_ctl','-D',data,'-l',join(socket,'log'),'-o',`-k ${socket} -c listen_addresses=''`,'-w','start');
     started = true;
     await client.connect();
-    return {exec:sql=>client.query(sql),query:(sql,args)=>client.query(sql,args),close,
+    return {connect,exec:sql=>client.query(sql),query:(sql,args)=>client.query(sql,args),close,
       version:run('postgres','--version').trim()};
   } catch (error) {
     await close();

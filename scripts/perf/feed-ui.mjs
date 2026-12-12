@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {feedId} from '../support/feeds.mjs';
+import {category as categoryId,feedId} from '../support/feeds.mjs';
 
 export async function checkFeedUI(page,base) {
   page.setDefaultTimeout(10000);
@@ -54,6 +54,34 @@ export async function checkFeedUI(page,base) {
   await reloaded;
   await page.locator('[data-type=feed][draggable=true]').nth(29).waitFor();
   assert.equal(await items.first().getAttribute('data-id'),feedId(2));
+  // Simulate COS and AI responses. The new row is outside every loaded page.
+  let uploadAttempts = 0;
+  await page.route('**/api/uploads/cos',route=>route.fulfill(++uploadAttempts === 1
+    ? {status:503,json:{error:'unavailable'}} : {json:{url:'fixture-image'}}));
+  await page.getByRole('button',{name:'上传图片',exact:true}).click();
+  await page.getByRole('button',{name:'请选择场景分类'}).click();
+  await page.getByRole('button',{name:'Fixture',exact:true}).click();
+  await page.locator('input[type=file]').setInputFiles({
+    name:'fixture.png',mimeType:'image/png',buffer:Buffer.from('fixture'),
+  });
+  await page.getByRole('button',{name:'确定',exact:true}).click();
+  await page.getByRole('button',{name:'重试所有失败'}).waitFor();
+  const inserted = page.waitForResponse(res=>res.url()===base+'/api/feeds' && res.request().method()==='POST');
+  await page.getByRole('button',{name:'重试所有失败'}).click();
+  const {data: newFeed} = await (await inserted).json();
+  assert.equal(uploadAttempts,2);
+  assert.equal(newFeed.sort_number,1006);
+  await page.getByText('1006 张图片').waitFor();
+  await page.getByRole('heading',{name:'上传图片'}).waitFor({state:'hidden'});
+  const submitted = [];
+  await page.route('**/api/feeds/analyze',route=>{
+    submitted.push(route.request().postDataJSON());
+    return route.fulfill({json:{data:{...newFeed,ai_analyzed_at:'2026-01-01'}}});
+  });
+  await page.getByRole('button',{name:'批量AI分析',exact:true}).click();
+  await page.getByRole('button',{name:'开始',exact:true}).click();
+  await page.getByRole('button',{name:'完成',exact:true}).waitFor();
+  assert.deepEqual(submitted,[{feedId:newFeed.id,force:false,batchCategory:categoryId}]);
   page.off('request',observe);
-  return {reads,manualDrag:true,conflictRollback:true};
+  return {reads,manualDrag:true,conflictRollback:true,uploadAttempts,appendedAt:1006,batchTargets:submitted.length};
 }

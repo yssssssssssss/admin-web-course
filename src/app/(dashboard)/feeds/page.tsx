@@ -60,19 +60,6 @@ interface UploadTask {
   retryCount: number;
 }
 
-// 定义图片上传相关类型
-interface UploadProgress {
-  [key: string]: number;
-}
-
-// 定义上传结果类型
-interface UploadResult {
-  success: boolean;
-  taskId: string;
-  data?: any;
-  error?: string;
-}
-
 export default function FeedsPage() {
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
   const {
@@ -96,9 +83,8 @@ export default function FeedsPage() {
   // 图片上传相关状态
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
   const [uploadTasks, setUploadTasks] = useState<UploadTask[]>([]);
-  const [uploadProgress, setUploadProgress] = useState<UploadProgress>({});
+  const uploadRequest = useRef<AbortController | null>(null);
   const [isUploading, setIsUploading] = useState(false);
-  const [uploadQueueActive, setUploadQueueActive] = useState(false);
   const [maxConcurrentUploads] = useState(5); // 限制最大并发上传数
   
   // 编辑状态
@@ -147,6 +133,7 @@ export default function FeedsPage() {
   const batchRun = useRef(0);
   const [selectingTargets, setSelectingTargets] = useState(false);
   useEffect(() => () => {
+    uploadRequest.current?.abort();
     batchRun.current++;
     batchActiveRef.current = false;
     promptRequest.current?.abort();
@@ -349,8 +336,8 @@ export default function FeedsPage() {
   };
   
   // 上传单个文件到腾讯云COS
-  const uploadToCos = async (file: File, onProgress: (progress: number) => void): Promise<string> => {
-    return new Promise(async (resolve, reject) => {
+  const uploadToCos = async (file: File, signal: AbortSignal, onProgress: (progress: number) => void): Promise<string> => {
+    return new Promise((resolve, reject) => {
       try {
         const formData = new FormData();
         formData.append("file", file);
@@ -359,6 +346,10 @@ export default function FeedsPage() {
         // 创建XHR请求以获取上传进度
         const xhr = new XMLHttpRequest();
         
+        const cancel = () => xhr.abort();
+        signal.addEventListener('abort', cancel, { once: true });
+        xhr.onloadend = () => signal.removeEventListener('abort', cancel);
+        xhr.onabort = () => reject(new Error('上传已取消'));
         xhr.upload.onprogress = (event) => {
           if (event.lengthComputable) {
             const progress = Math.round((event.loaded / event.total) * 100);
@@ -366,10 +357,10 @@ export default function FeedsPage() {
           }
         };
         
-        xhr.onload = async () => {
+        xhr.onload = () => {
           if (xhr.status === 200) {
-            const data = JSON.parse(xhr.responseText);
-            if (data.url) {
+            const data = xhr.response;
+            if (data?.url) {
               resolve(data.url as string);
             } else {
               reject(new Error('上传失败：未返回URL'));
@@ -388,6 +379,7 @@ export default function FeedsPage() {
         };
         
         xhr.open('POST', '/api/uploads/cos');
+        xhr.responseType = 'json';
         xhr.timeout = 30000; // 30秒超时
         xhr.send(formData);
       } catch (error) {
@@ -409,249 +401,77 @@ export default function FeedsPage() {
     }));
   };
 
-  // 执行单个上传任务
-  const executeUploadTask = async (task: UploadTask): Promise<UploadResult> => {
-    return new Promise(async (resolve) => {
-      // 更新任务状态为上传中
-      setUploadTasks(prev => prev.map(t => 
-        t.id === task.id ? { ...t, status: 'uploading', progress: 0 } : t
-      ));
-      setUploadProgress(prev => ({ ...prev, [task.id]: 0 }));
-
-      try {
-        // 上传文件到腾讯云COS
-        const url = await uploadToCos(task.file, (progress) => {
-          setUploadTasks(prev => prev.map(t => 
-            t.id === task.id ? { ...t, progress } : t
-          ));
-          setUploadProgress(prev => ({ ...prev, [task.id]: progress }));
-        });
-        
-        const feedData = { action: 'append', img_url: url, category_id: task.categoryId };
-
-        const response = await fetch('/api/feeds', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(feedData)
-        });
-        
-        const data = await response.json();
-        if (!data.data) {
-          throw new Error(data.error || '创建Feed失败');
-        }
-        
-        // 更新任务状态为成功
-        setUploadTasks(prev => prev.map(t => 
-          t.id === task.id ? { ...t, status: 'success', progress: 100 } : t
-        ));
-        setUploadProgress(prev => ({ ...prev, [task.id]: 100 }));
-        
-        resolve({ success: true, taskId: task.id, data: data.data });
-      } catch (error: any) {
-        const errorMessage = error.message;
-        console.error(`文件 ${task.file.name} 上传失败:`, errorMessage);
-        
-        // 更新任务状态为失败
-        setUploadTasks(prev => prev.map(t => 
-          t.id === task.id ? { 
-            ...t, 
-            status: 'failed', 
-            progress: 0, 
-            error: errorMessage,
-            retryCount: t.retryCount + 1
-          } : t
-        ));
-        setUploadProgress(prev => ({ ...prev, [task.id]: 0 }));
-        
-        resolve({ success: false, taskId: task.id, error: errorMessage });
-      }
-    });
-  };
-
-  // 上传队列管理
-  const processUploadQueue = async () => {
-    setUploadQueueActive(true);
-    
-    try {
-      let activeTasks = 0;
-      const pendingTasks = uploadTasks.filter(task => task.status === 'pending');
-      const taskIterator = pendingTasks.values();
-      
-      // 控制并发上传
-      const executeNextTask = async () => {
-        const nextTask = taskIterator.next();
-        if (nextTask.done) {
-          // 所有任务处理完毕
-          if (activeTasks === 0) {
-            setUploadQueueActive(false);
-            
-            // 统计结果
-            const successfulTasks = uploadTasks.filter(task => task.status === 'success');
-            const failedTasks = uploadTasks.filter(task => task.status === 'failed');
-            
-            // 显示上传结果
-            if (successfulTasks.length > 0) {
-              setToast({ 
-                message: `成功上传 ${successfulTasks.length} 个文件`, 
-                type: 'success' 
-              });
-            }
-            
-            if (failedTasks.length > 0) {
-              // 显示失败的文件列表
-              const failedFileNames = failedTasks.map(task => task.file.name).join('、');
-              setToast({ 
-                message: `上传失败 ${failedTasks.length} 个文件: ${failedFileNames}`, 
-                type: 'error' 
-              });
-            }
-            
-          }
-          return;
-        }
-        
-        activeTasks++;
-        const task = nextTask.value;
-        
-        await executeUploadTask(task);
-        
-        activeTasks--;
-        executeNextTask(); // 继续执行下一个任务
-      };
-      
-      // 启动指定数量的并发任务
-      for (let i = 0; i < Math.min(maxConcurrentUploads, pendingTasks.length); i++) {
-        executeNextTask();
-      }
-    } catch (error: any) {
-      console.error('上传队列处理错误:', error);
-      setUploadQueueActive(false);
-    }
-  };
-
-  // 重试单个上传任务
-  const retryUploadTask = (taskId: string) => {
-    setUploadTasks(prev => prev.map(task => 
-      task.id === taskId ? { ...task, status: 'pending', retryCount: task.retryCount + 1, error: undefined } : task
-    ));
-    
-    // 如果队列未激活，重新启动队列
-    if (!uploadQueueActive) {
-      processUploadQueue();
-    }
-  };
-
-  // 重试所有失败的上传任务
-  const retryAllFailedTasks = () => {
-    setUploadTasks(prev => prev.map(task => 
-      task.status === 'failed' ? { ...task, status: 'pending', retryCount: task.retryCount + 1, error: undefined } : task
-    ));
-    
-    // 重新启动队列
-    processUploadQueue();
-  };
-
-  // 当uploadTasks变化时，自动触发上传队列处理
-  useEffect(() => {
-    // 检查是否有pending状态的任务
-    const hasPendingTasks = uploadTasks.some(task => task.status === 'pending');
-    
-    // 只有当有pending任务且队列未激活时，才启动上传队列
-    if (hasPendingTasks && !uploadQueueActive) {
-      processUploadQueue();
-    }
-  }, [uploadTasks, uploadQueueActive]);
-
-  // 当所有任务完成后，自动关闭模态框并刷新数据
-  useEffect(() => {
-    // 检查是否所有任务都完成了（成功或失败）
-    const allTasksCompleted = uploadTasks.length > 0 && 
-                             uploadTasks.every(task => 
-                               task.status === 'success' || task.status === 'failed'
-                             );
-    
-    // 如果所有任务都完成了，关闭模态框并重置状态
-    if (allTasksCompleted && showUploadModal) {
-      // 检查是否有成功上传的任务
-      const hasSuccessfulTasks = uploadTasks.some(task => task.status === 'success');
-      
-      // 延迟关闭，给用户时间查看结果
-      const timer = setTimeout(() => {
-        // 如果有成功上传的任务，刷新数据
-        if (hasSuccessfulTasks) {
-          refresh(...uploadTasks.filter(t => t.status === 'success').map(t => t.categoryId));
-        }
-        
-        // 关闭模态框并重置状态
-        setShowUploadModal(false);
-        setSelectedCategoryId('');
-        setUploadTasks([]);
-      }, 2000);
-      
-      return () => clearTimeout(timer);
-    }
-  }, [uploadTasks, showUploadModal, refresh]);
-
-  // 主上传处理函数
-  const handleUpload = async () => {
-    if (selectedFiles.length === 0 || !selectedCategoryId) {
-      setToast({ message: '请选择图片和场景分类', type: 'error' });
-      return;
-    }
-    
+  // Run an explicit snapshot. A retry must not read the stale pre-update state.
+  const runUploads = async (tasks: UploadTask[]) => {
+    if (uploadRequest.current) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    uploadRequest.current = controller;
+    setUploadTasks(tasks);
     setIsUploading(true);
-    setUploadProgress({});
-    
-    try {
-      // 验证文件大小，限制最大20MB
-      const maxFileSize = 20 * 1024 * 1024; // 20MB
-      const validFiles = selectedFiles.filter(file => file.size <= maxFileSize);
-      const oversizedFiles = selectedFiles.filter(file => file.size > maxFileSize);
-      
-      if (oversizedFiles.length > 0) {
-        setToast({ 
-          message: `图片大小不能超过20MB，已自动过滤 ${oversizedFiles.length} 个超大文件`, 
-          type: 'error' 
-        });
-        
-        // 如果所有文件都超大，直接返回
-        if (validFiles.length === 0) {
-          setIsUploading(false);
-          setUploadProgress({});
-          return;
+    const pending = tasks.filter(task => task.status === 'pending');
+    const queue = pending.values();
+    const changed = new Set<string>();
+    const update = (id: string, patch: Partial<UploadTask>) => {
+      if (!signal.aborted) setUploadTasks(prev => prev.map(t => t.id === id ? { ...t, ...patch } : t));
+    };
+    const worker = async () => {
+      for (const task of queue) {
+        if (signal.aborted) return;
+        update(task.id, { status: 'uploading', progress: 0 });
+        try {
+          const url = await uploadToCos(task.file, signal, progress => update(task.id, { progress }));
+          const response = await fetch('/api/feeds', {
+            method: 'POST', signal, headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ action: 'append', img_url: url, category_id: task.categoryId }),
+          });
+          const data = await response.json();
+          if (!response.ok || !data.data) throw new Error(data.error || '创建 Feed 失败');
+          changed.add(task.categoryId);
+          update(task.id, { status: 'success', progress: 100 });
+        } catch (error) {
+          update(task.id, { status: 'failed', progress: 0, retryCount: task.retryCount + 1,
+            error: error instanceof Error ? error.message : '上传失败' });
         }
       }
-      
-      const tasks = validFiles.map(file => ({
-        id: `${file.name}-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`,
-        file,
-        categoryId: selectedCategoryId,
-        status: 'pending' as UploadStatus,
-        progress: 0,
-        retryCount: 0,
-      }));
-      setUploadTasks(tasks);
-      
-      // 清空选择的文件
-      setSelectedFiles([]);
-      
-      // 启动上传队列 - 现在由useEffect自动处理，无需同步调用
-    } catch (error: any) {
-      console.error('上传过程中发生错误:', error);
-      setToast({ message: `上传失败: ${error.message}`, type: 'error' });
-      
-      // 清空选择的文件
-      setSelectedFiles([]);
-      
-      // 只有在发生错误时才关闭模态框
+    };
+    await Promise.all(Array.from({ length: Math.min(maxConcurrentUploads, pending.length) }, worker));
+    if (signal.aborted) return;
+    uploadRequest.current = null;
+    setIsUploading(false);
+    if (changed.size) refresh(...changed);
+  };
+
+  const retryFailed = (id?: string) => {
+    void runUploads(uploadTasks.map(task =>
+      task.status === 'failed' && (!id || id === task.id)
+        ? { ...task, status: 'pending', error: undefined } : task));
+  };
+
+  useEffect(() => {
+    if (isUploading || !uploadTasks.length || !uploadTasks.every(t => t.status === 'success')) return;
+    const timer = window.setTimeout(() => {
       setShowUploadModal(false);
       setSelectedCategoryId('');
       setUploadTasks([]);
-    } finally {
-      setIsUploading(false);
+    }, 1200);
+    return () => window.clearTimeout(timer);
+  }, [isUploading, uploadTasks]);
+
+  const handleUpload = () => {
+    if (!selectedFiles.length || !selectedCategoryId) {
+      setToast({ message: '请选择图片和场景分类', type: 'error' });
+      return;
     }
+    const validFiles = selectedFiles.filter(file => file.size <= 20 * 1024 * 1024);
+    if (validFiles.length !== selectedFiles.length) {
+      setToast({ message: '已过滤超过 20 MB 的图片', type: 'error' });
+    }
+    if (!validFiles.length) return;
+    setSelectedFiles([]);
+    void runUploads(createUploadTasks(validFiles, selectedCategoryId));
   };
-  
+
   const handleFeedDragEnd = () => {
     setDraggedItem(null);
     setDragOverItem(null);
@@ -1258,7 +1078,7 @@ export default function FeedsPage() {
                       </thead>
                       <tbody className="divide-y divide-gray-700">
                         {/* 使用传统方式渲染feed列表，配合图片懒加载 */}
-                        {categoryFeeds.map((feed, index) => {
+                        {categoryFeeds.map(feed => {
                           // 计算当前行的拖拽状态类
                           const dragClasses = [];
                           if (isReordering) dragClasses.push('opacity-70');
@@ -1912,6 +1732,7 @@ export default function FeedsPage() {
                 <CustomSelect 
                   options={categories.map(cat => ({ value: cat.id, label: cat.feed_name }))}
                   value={selectedCategoryId}
+                  disabled={isUploading}
                   onChange={setSelectedCategoryId}
                   placeholder="请选择场景分类"
                 />
@@ -1921,6 +1742,7 @@ export default function FeedsPage() {
                 <input 
                   type="file" 
                   multiple
+                  disabled={isUploading}
                   accept="image/*"
                   onChange={handleFileSelect}
                   className="w-full text-white file:bg-gray-900 file:text-white file:border-0 file:px-3 file:py-2 file:rounded-md file:cursor-pointer hover:file:bg-gray-800 transition-all"
@@ -1935,8 +1757,8 @@ export default function FeedsPage() {
                     </h4>
                     {uploadTasks.length > 0 && uploadTasks.some(task => task.status === 'failed') && (
                       <button
-                        onClick={retryAllFailedTasks}
-                        disabled={isUploading && uploadQueueActive}
+                        onClick={() => retryFailed()}
+                        disabled={isUploading}
                         className="text-xs text-blue-400 hover:text-blue-300 transition-colors"
                       >
                         重试所有失败
@@ -1972,8 +1794,8 @@ export default function FeedsPage() {
                               <div className="flex items-center gap-2">
                                 <span className="text-xs text-red-400">失败</span>
                                 <button
-                                  onClick={() => retryUploadTask(task.id)}
-                                  disabled={isUploading && uploadQueueActive}
+                                  onClick={() => retryFailed(task.id)}
+                                  disabled={isUploading}
                                   className="text-xs text-blue-400 hover:text-blue-300 transition-colors"
                                   title="重试此文件"
                                 >
@@ -2010,14 +1832,15 @@ export default function FeedsPage() {
                 <button 
                   onClick={() => {
                     // 停止上传队列
-                    setUploadQueueActive(false);
+                    uploadRequest.current?.abort();
+                    uploadRequest.current = null;
+                    if (isUploading) refresh(selectedCategoryId);
                     
                     // 清空所有相关状态
                     setShowUploadModal(false);
                     setSelectedFiles([]);
                     setSelectedCategoryId('');
                     setUploadTasks([]);
-                    setUploadProgress({});
                     setIsUploading(false);
                   }}
                   className="px-4 py-2 border border-gray-700 bg-gray-900 text-white rounded-md hover:bg-gray-800 transition-colors shadow-md hover:shadow-gray-700/30"

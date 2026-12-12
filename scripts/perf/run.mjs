@@ -12,6 +12,7 @@ import {fileURLToPath} from 'node:url';
 import {chromium} from 'playwright-core';
 import jwt from 'jsonwebtoken';
 import {build} from './build.mjs';
+import {checkFeedConcurrency} from './feed-concurrency.mjs';
 import {checkFeedUI} from './feed-ui.mjs';
 import {category,feedId} from '../support/feeds.mjs';
 import {checkProgressUI} from './progress-ui.mjs';
@@ -110,6 +111,13 @@ async function drive(base) {
         if (n===20 || db.progressSQL) assert(correct && json.pagination.total===n,'progress totals failed');
         return {ms,bytes,correct,expected,observed:json.stats};
       });
+      if (n === 10000 && db.progressSQL) {
+        const {json} = await api('courses/'+course+'/learning-progress?q=S-10000');
+        assert.deepEqual(json.stats,report.scenarios['progress-10000'].first.expected);
+        assert.equal(json.pagination.total,1);
+        assert.deepEqual(json.students.map(s=>s.userName),['S-10000']);
+        report.progressSearch = true;
+      }
     }
   }
   if (enabled('feed')) {
@@ -123,6 +131,12 @@ async function drive(base) {
     });
   }
   if (enabled('feed') && db.feedPages) {
+    const anonymous = await fetch(base+'/api/feeds?view=summary');
+    assert.equal(anonymous.status,401);
+    for (const flag of ['toggleStatus','fixDuplicates']) {
+      const get = await fetch(base+'/api/feeds?'+flag+'=true',{headers:{cookie:'admin_jwt='+token}});
+      assert.equal(get.status,405);
+    }
     await db.configure.feeds(1005);
     for (const view of ['summary','recent']) {
       await measure('feed-'+view,()=>{},async ()=>{
@@ -163,6 +177,7 @@ async function drive(base) {
       report.progressUI = await checkProgressUI(page,base,course);
     }
     if (checkFeed) {
+      if (postgres) report.feedConcurrency = await checkFeedConcurrency(postgres);
       await db.configure.feeds(1005);
       report.feedUI = await checkFeedUI(page,base);
     }

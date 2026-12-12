@@ -88,6 +88,11 @@ export async function fixture(dir, db = new PGlite()) {
         [body.p_actor,body.p_ids,JSON.stringify(body.p_expected)]);
       return send(result.rows[0].n);
     }
+    if (req.method === 'POST' && table === 'rpc/append_feed') {
+      const result = await db.query('select append_feed($1,$2,$3) as value',
+        [body.p_category,body.p_feed_id,body.p_img_url]);
+      return send(result.rows[0].value);
+    }
     if (req.method === 'POST' && table === 'rpc/read_feed_page') {
       const result = await db.query('select read_feed_page($1,$2,$3,$4) as value',
         [body.p_view,body.p_category,body.p_offset,body.p_version]);
