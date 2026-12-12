@@ -331,11 +331,20 @@ export async function measureImages({browser,db,base,token,samples,sources,relea
       report.mobile=await landing(page,base,quality.check);
       report.quality2x=quality.records;
       console.error('2x pixel checks',quality.records);
-      report.fallbacks=await checkFallbacks(page,base,db,release);
+      // Resizing the landing page can start product image requests. Keep
+      // them out of the Feed test's exact request and fallback assertions.
+      await page.close();
+      const fallbackPage=await checks.newPage();
+      fallbackPage.setDefaultTimeout(10000);
+      report.fallbacks=await checkFallbacks(fallbackPage,base,db,release);
       const noScript=await browser.newPage({javaScriptEnabled:false});
       try {
         await noScript.goto(base+'/');
-        assert.equal(await noScript.locator('img[alt="小圆子"]').count(),1,'public images must remain accessible without hydration');
+        const student=noScript.locator('img[alt="小圆子"]');
+        assert.equal(await student.count(),1,'public images must remain accessible without hydration');
+        await student.scrollIntoViewIfNeeded();
+        await student.evaluate(img=>img.decode());
+        assert(await visible(student));
         report.noScript=true;
       } finally {await noScript.close();}
     }finally{await checks.close();}
