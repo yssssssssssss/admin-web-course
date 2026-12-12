@@ -18,6 +18,25 @@ $$;
 revoke all on function public.learning_course_visible(jsonb,text,text,boolean) from public, anon, authenticated;
 grant execute on function public.learning_course_visible(jsonb,text,text,boolean) to service_role;
 
+-- Rank all grants before filtering. An old active row cannot bypass a later revocation.
+create or replace function public.active_learning_students(p_course_id uuid, p_student_id uuid)
+returns table(user_id uuid)
+language sql stable security invoker set search_path = pg_catalog
+as $$
+  select latest.user_id
+  from (
+    select distinct on (a.user_id) a.user_id, a.status, a.start_date, a.end_date
+    from public.course_authorizations a
+    where a.course_id = p_course_id and (p_student_id is null or a.user_id = p_student_id)
+    order by a.user_id, a.created_at desc nulls last, a.id desc
+  ) latest
+  where latest.status = 'active'
+    and (latest.start_date is null or latest.start_date <= (now() at time zone 'UTC')::date)
+    and (latest.end_date is null or latest.end_date >= (now() at time zone 'UTC')::date)
+$$;
+revoke all on function public.active_learning_students(uuid,uuid) from public, anon, authenticated;
+grant execute on function public.active_learning_students(uuid,uuid) to service_role;
+
 create or replace function public.course_learning_report(
   p_course_id uuid, p_actor text, p_app_id text, p_allow_all boolean,
   p_page integer, p_size integer, p_query text, p_student_id uuid
@@ -26,7 +45,6 @@ language plpgsql stable security invoker set search_path = pg_catalog
 as $$
 declare
   course jsonb;
-  today date := (now() at time zone 'UTC')::date;
   video_count int;
   result jsonb;
 begin
@@ -52,14 +70,7 @@ begin
   end if;
 
   if p_student_id is not null then
-    -- Preserve the stricter detail policy. A newer revocation supersedes old access.
-    if not coalesce((
-      select a.status = 'active' and (a.start_date is null or a.start_date <= today)
-        and (a.end_date is null or a.end_date >= today)
-      from public.course_authorizations a
-      where a.course_id = p_course_id and a.user_id = p_student_id
-      order by a.created_at desc nulls last, a.id desc limit 1
-    ), false) then
+    if not exists (select from public.active_learning_students(p_course_id,p_student_id)) then
       raise sqlstate 'P0401' using message = 'inactive student';
     end if;
 
@@ -87,12 +98,7 @@ begin
 
   select count(*) into video_count from public.course_chapters where course_id = p_course_id;
 
-  with active as (
-    select distinct a.user_id from public.course_authorizations a
-    where a.course_id = p_course_id and a.status = 'active'
-      and (a.start_date is null or a.start_date <= today)
-      and (a.end_date is null or a.end_date >= today)
-  ), progress as (
+  with progress as (
     select p.user_id, max(p.last_viewed_at) as viewed,
       count(*) filter (where p.completed) as completed,
       round(sum(p.max_progress_percent) / nullif(video_count, 0), 2) as percent
@@ -104,7 +110,7 @@ begin
     select u.user_id, coalesce(nullif(u.user_name, ''), '未命名用户') as name,
       nullif(u.avatar_url, '') as avatar, p.viewed, p.user_id is not null as started,
       coalesce(p.completed, 0) as completed, coalesce(p.percent, 0) as percent
-    from active a join public.users u using (user_id)
+    from public.active_learning_students(p_course_id,null) a join public.users u using (user_id)
     left join progress p using (user_id)
   ), matches as (
     select * from students

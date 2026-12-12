@@ -131,6 +131,8 @@ test('duplicate grants count once, UTC dates are inclusive and inactive students
   await sql.query(`insert into course_authorizations(course_id,user_id,status,created_at)
     values ($1,$2,'revoked',now()+interval '1 hour')`,[course,first]);
   assert.equal((await get('',first)).status,403);
+  assert.equal((await read()).stats.totalStudents,0);
+  assert.deepEqual((await read('q=S-1')).students,[]);
   await sql.exec("update course_authorizations set status='expired'");
   assert.deepEqual((await read()).stats,{totalVideos:100,totalStudents:0,startedStudents:0,
     completedVideos:0,averagePercent:0});
