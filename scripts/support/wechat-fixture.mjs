@@ -3,7 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {load} from './load.mjs';
 
-export async function wechatFixture(listPage) {
+export async function wechatFixture(listPage, commit) {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(),'wechat-test-'));
   const file = path.join(dir,'state.json');
   const counts = {reads:0,writes:0,pages:0};
@@ -13,7 +13,7 @@ export async function wechatFixture(listPage) {
   };
   const shared = {};
   const createStore = () => load('lib/wechat-component/store.ts',{'fs/promises':storage},
-    {WECHAT_COMPONENT_STATE_FILE:file},{globalThis:shared});
+    {WECHAT_COMPONENT_STATE_FILE:file},{globalThis:shared},commit);
   const store = createStore();
   const api = load('lib/wechat-component/api.ts',{
     './config':{assertWechatComponentConfig:()=>({appId:'demo'})},'./store':store,
@@ -21,7 +21,7 @@ export async function wechatFixture(listPage) {
     if (!url.includes('api_get_authorizer_list?')) throw Error('unexpected API');
     counts.pages++;
     return Response.json(await listPage(JSON.parse(body)));
-  }});
+  }},commit);
   async function reset(authorizers=[]) {
     await fs.writeFile(file,JSON.stringify({componentAccessToken:'local',
       componentAccessTokenExpiresAt:Date.now()+3600000,authorizers}));

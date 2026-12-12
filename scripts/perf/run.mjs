@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {randomBytes} from 'node:crypto';
 import {once} from 'node:events';
-import {mkdtempSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync} from 'node:fs';
+import {existsSync, mkdtempSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync} from 'node:fs';
 import {createServer} from 'node:net';
 import {tmpdir, arch, platform} from 'node:os';
 import {join} from 'node:path';
@@ -21,6 +21,7 @@ const {values} = parseArgs({options:{
 const samples = Number(values.samples);
 assert(Number.isInteger(samples) && samples >= 1 && samples <= 1000);
 assert(['all','build','read','feed','activity'].includes(values.only));
+if (values.output && existsSync(values.output)) throw Error('choose a new output path');
 const enabled = name => values.only === 'all' || values.only === name;
 const host = '127.0.0.1';
 const dir = mkdtempSync(join(tmpdir(),'admin-perf-'));
@@ -156,6 +157,21 @@ async function drive(base) {
         const domNodes = await page.locator('*').count();
         return {ms,domNodes,httpCalls:responses.length,writes:responses.filter(r=>r.request().method()==='POST').length};
       });
+      if (n === 20 && report.scenarios['activity-drag-20'].first.httpCalls === 1) {
+        // Simulate another editor committing before the server handles our drop.
+        await setup();
+        await page.route('**/api/activity/sort',route=>route.fulfill({
+          status:409,json:{error:'活动列表已变化'},
+        }), {times:1});
+        const reload = page.waitForResponse(base+'/api/activity/list');
+        await cards.first().dispatchEvent('dragstart');
+        await cards.last().dispatchEvent('drop');
+        assert.equal((await reload).status(),200);
+        await page.waitForFunction(() =>
+          document.querySelector('[draggable=true] h4')?.textContent==='A-1' &&
+          document.body.textContent.includes('活动列表已变化'));
+        report.conflictRollback = true;
+      }
     }
   }
 }
