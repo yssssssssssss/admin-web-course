@@ -64,41 +64,43 @@ export function WeChatLoginForm({ appId }: Props) {
         }
     }, [appId]);
 
-    // 轮询扫码状态
-    const pollStatus = useCallback(async () => {
-        if (!qrCodeData?.scene) return;
-
-        try {
-            const response = await fetch(`/api/auth/wechat/status?scene=${qrCodeData.scene}&appId=${appId}`);
-            const data = await response.json();
-
-            if (data.status === 'success' || (data.status === 'confirmed' && data.user)) {
-                setStatus({ status: 'success', user: data.user });
-                // 登录成功，跳转到首页
-                router.push('/home');
-                router.refresh();
-            } else {
-                setStatus(data);
-            }
-        } catch (err) {
-            console.error('查询状态失败:', err);
-        }
-    }, [qrCodeData?.scene, appId, router]);
-
     // 初始化获取二维码
     useEffect(() => {
         fetchQRCode();
     }, [fetchQRCode]);
 
-    // 轮询状态
+    // Start the next delay only after the current response has settled.
     useEffect(() => {
-        if (!qrCodeData || status.status === 'success' || status.status === 'expired') {
-            return;
+        if (!qrCodeData || status.status === 'success' || status.status === 'expired') return;
+        const query = new URLSearchParams({ scene: qrCodeData.scene, appId });
+        const controller = new AbortController();
+        const { signal } = controller;
+        let timer: number;
+        const schedule = () => { timer = window.setTimeout(poll, 2000); };
+        async function poll() {
+            try {
+                const response = await fetch(`/api/auth/wechat/status?${query}`, { signal, cache: 'no-store' });
+                const data = await response.json();
+                if (signal.aborted) return;
+                if (response.ok && data.status === 'success' && data.user) {
+                    setStatus({ status: 'success', user: data.user });
+                    router.push('/home');
+                    router.refresh();
+                    return;
+                }
+                if (response.ok) setStatus(data);
+                if (data.status === 'expired') return;
+            } catch {
+                if (signal.aborted) return;
+            }
+            schedule();
         }
-
-        const interval = setInterval(pollStatus, 2000); // 每2秒轮询一次
-        return () => clearInterval(interval);
-    }, [qrCodeData, status.status, pollStatus]);
+        schedule();
+        return () => {
+            clearTimeout(timer);
+            controller.abort();
+        };
+    }, [qrCodeData, status.status, appId, router]);
 
     // 倒计时
     useEffect(() => {

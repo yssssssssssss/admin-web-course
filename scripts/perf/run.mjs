@@ -22,11 +22,11 @@ import {fixture, owner, course} from './fixture.mjs';
 
 const {values} = parseArgs({options:{
   'postgres-bin':{type:'string'}, ref:{type:'string',default:'HEAD'}, samples:{type:'string',default:'20'},
-  'image-baseline':{type:'boolean'}, output:{type:'string'}, only:{type:'string',default:'all'},
+  'image-baseline':{type:'boolean'}, 'scan-baseline':{type:'boolean'}, output:{type:'string'}, only:{type:'string',default:'all'},
 }});
 const samples = Number(values.samples);
 assert(Number.isInteger(samples) && samples >= 1 && samples <= 1000);
-assert(['all','build','read','feed','activity','progress','dashboard','images'].includes(values.only));
+assert(['all','build','read','feed','activity','progress','dashboard','images','scan-login'].includes(values.only));
 if (values.output && existsSync(values.output)) throw Error('choose a new output path');
 const enabled = name => values.only === 'all' || values.only === name;
 const host = '127.0.0.1';
@@ -295,6 +295,9 @@ async function drive(base) {
 }
 
 try {
+  const scan=values.only==='scan-login' ? await import('./scan-login.mjs') : null;
+  if(values['scan-baseline']) assert(scan,'--scan-baseline requires --only scan-login');
+  if(scan) scan.configure(env,join(dir,'scan.json'),owner);
   const images=values.only==='images' ? await import('./images.mjs') : null;
   if(values['image-baseline']) assert(images,'--image-baseline requires --only images');
   const {root,metrics} = build(source,values.ref,env,images?.useLocalSources);
@@ -312,7 +315,9 @@ try {
   const imageSources=await images?.createImages(release);
   const observer = fileURLToPath(new URL('./observe.mjs',import.meta.url));
   const usage = join(dir,'resource.json');
-  app = spawn(process.execPath,['--import',observer,'server.js'],{cwd:release,stdio:['ignore',2,2],
+  const preloads=['--import',observer];
+  if(scan) preloads.push('--import',fileURLToPath(new URL('./scan-upstream.mjs',import.meta.url)));
+  app = spawn(process.execPath,[...preloads,'server.js'],{cwd:release,stdio:['ignore',2,2],
     env:{...env,HOSTNAME:host,PORT:String(port),NEXT_PUBLIC_SUPABASE_URL:db.url,PERF_USAGE_FILE:usage}});
   for(let attempt=0;attempt<100;attempt++) {
     assert(app.exitCode===null && attempt<99,'isolated server failed to start');
@@ -332,14 +337,16 @@ try {
     await res.arrayBuffer();
     assert.equal(res.status,status,route);
   }
-  if(images){
+  if(scan || images){
     browser=await chromium.launch({channel:'chrome',headless:true,args:['--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1']});
     report.chrome=browser.version();
-    report.images=await images.measureImages({browser,db,base,token,samples,release,sources:imageSources,baseline:values['image-baseline']});
+    if(scan) report.scanLogin=await scan.measure({browser,base,samples,baseline:values['scan-baseline']});
+    else report.images=await images.measureImages({browser,db,base,token,samples,release,sources:imageSources,baseline:values['image-baseline']});
   }else await drive(base);
   app.kill('SIGTERM');
   await once(app,'exit');
   app = null;
+  if(scan) scan.checkUpstream(report.scanLogin,JSON.parse(readFileSync(env.PERF_SCAN_FILE,'utf8')),values['scan-baseline']);
   report.nodeServer = JSON.parse(readFileSync(usage,'utf8'));
   report.fixtureErrors = db.counters.errors;
   assert.equal(report.fixtureErrors,0,'unexpected fixture request during UI checks');

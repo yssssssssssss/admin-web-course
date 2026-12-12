@@ -1,0 +1,118 @@
+import assert from 'node:assert/strict';
+
+export function configure(env,file,owner) {
+  env.PERF_SCAN_FILE=file;
+  env.PERF_SCAN_USER=owner;
+  for(let i=1;i<=5;i++){
+    env['WECHAT_APPID_'+i]=i===1 ? 'demo' : 'demo'+i;
+    env['WECHAT_SECRET_'+i]='fixture';
+    env['MINIAPP_API_URL_'+i]='https://scan.invalid';
+    env['MINIAPP_NAME_'+i]='Fixture '+i;
+  }
+}
+
+export function checkUpstream(report,counts,baseline){
+  const total=report.coldConcurrency+report.warmMs.length+report.mixedConcurrency;
+  assert.equal(counts.errors,0);
+  assert.equal(counts.scenes,total);
+  assert.equal(counts.codes,total);
+  assert.equal(counts.checks,2);
+  assert.equal(Object.keys(counts.tokens).length,5);
+  assert.equal(Object.values(counts.tokens).reduce((a,b)=>a+b,0),baseline ? total : 5);
+  report.upstream=counts;
+}
+
+export async function measure({browser,base,samples,baseline}){
+  const scenes=new Set();
+  const qr=async appId=>{
+    const res=await fetch(base+'/api/auth/wechat/qrcode?appId='+appId);
+    const data=await res.json();
+    assert.equal(res.status,200,data.error);
+    assert.match(data.qrCodeImage,/^data:image\/png;base64,/);
+    assert(!scenes.has(data.scene));
+    scenes.add(data.scene);
+    return data.scene;
+  };
+  const coldConcurrency=20,mixedConcurrency=20;
+  const first=await Promise.all(Array.from({length:coldConcurrency},()=>qr('app1')));
+  const warmMs=[];
+  for(let i=0;i<samples;i++){
+    const start=performance.now();
+    await qr('app1');
+    warmMs.push(Number((performance.now()-start).toFixed(2)));
+  }
+  const mixed=await Promise.all(Array.from({length:mixedConcurrency},(_,i)=>qr('app'+(1+i%5))));
+  for(const [appId,scene,status] of [['app1',first[0],200],['app2',mixed[1],403]]){
+    const res=await fetch(base+'/api/auth/wechat/status?'+new URLSearchParams({appId,scene}));
+    assert.equal(res.status,status);
+    assert.equal(res.headers.has('set-cookie'),status===200);
+    if(status===200) {
+      const data=await res.json();
+      assert.equal(data.status,'success');
+      assert.equal(data.user.username,'Test owner');
+      assert.match(res.headers.get('set-cookie'),/admin_jwt=.*HttpOnly/);
+    }
+  }
+  const ui=await checkPage(browser,base,baseline);
+  return {coldConcurrency,warmMs,mixedConcurrency,validatedSession:true,wrongAppRejected:true,ui};
+}
+
+// Control upstream response time and document visibility independently of real
+// wall-clock time. Only intercept the two login requests in this browser.
+function installScanFixture(){
+  const original=window.fetch;
+  const state=window.scanFixture={pending:[],requests:[],issued:0,hidden:false,ttl:30};
+  Object.defineProperties(document,{
+    hidden:{get:()=>state.hidden},
+    visibilityState:{get:()=>state.hidden?'hidden':'visible'},
+  });
+  state.hide=hidden=>{
+    state.hidden=hidden;
+    document.dispatchEvent(new Event('visibilitychange'));
+  };
+  window.fetch=async (input,options)=>{
+    const url=new URL(input.url??input,location.href);
+    if(url.origin!==location.origin) throw Error('unexpected origin');
+    const appId=url.searchParams.get('appId');
+    if(url.pathname==='/api/auth/wechat/qrcode'){
+      const png='iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
+      const scene='mock-'+(++state.issued);
+      return Response.json({success:true,scene,expiresIn:state.ttl,appId,appName:appId,qrCodeImage:'data:image/png;base64,'+png});
+    }
+    if(url.pathname!=='/api/auth/wechat/status') return original(input,options);
+    state.requests.push({appId,scene:url.searchParams.get('scene')});
+    return new Promise((resolve,reject)=>{
+      const entry={resolve};
+      state.pending.push(entry);
+      options?.signal?.addEventListener('abort',()=>{
+        state.pending=state.pending.filter(item=>item!==entry);
+        reject(new DOMException('Aborted','AbortError'));
+      },{once:true});
+    });
+  };
+}
+
+async function checkPage(browser,base,baseline){
+  const page=await browser.newPage({serviceWorkers:'block'});
+  page.setDefaultTimeout(6000);
+  try{
+    const errors=[];
+    page.on('pageerror',err=>errors.push(err.message));
+    await page.addInitScript(installScanFixture);
+    const start=Date.UTC(2026,0,1);
+    await page.clock.install({time:start});
+    await page.clock.pauseAt(start+1000);
+    await page.goto(base+'/login');
+    const selector=page.getByRole('combobox');
+    await selector.selectOption('app1');
+    await page.getByAltText('小程序码').waitFor();
+    const run=ms=>page.clock.runFor(ms);
+    const count=()=>page.evaluate(()=>window.scanFixture.requests.length);
+    await run(8500);
+    const slowPolls=await count();
+    console.error('Requests with first poll held through 8.5s',slowPolls);
+    assert.equal(slowPolls,baseline?4:1);
+    assert.deepEqual(errors,[]);
+    return {slowPolls};
+  }finally{await page.close();}
+}

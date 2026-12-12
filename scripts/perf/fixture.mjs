@@ -184,7 +184,10 @@ export async function fixture(dir, db = new PGlite()) {
       case 'course_authorizations': return send(rows(Math.min(students,cap),i => ({
         user_id:student(i),status:'active',user:{user_id:student(i),user_name:'S-'+i,app_id:'demo'}})));
       case 'users':
-        if (q.has('user_id') && eq('user_id') === owner) return send([{app_id:'demo'}]);
+        if (q.has('user_id') && eq('user_id') === owner) {
+          if (q.get('select')?.includes('user_name')) return send([{user_id:owner,user_name:'Test owner',app_id:'demo'}]);
+          return send([{app_id:'demo'}]);
+        }
         return send(rows(Math.min(students,cap,Number(q.get('limit') || cap)),i => ({
           user_id:student(i),user_name:'S-'+i})));
       case 'course_learning_progress': {
