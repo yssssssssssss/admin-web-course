@@ -39,7 +39,7 @@ fi
 PROJECT_ROOT="$(cd "$(dirname "$0")" && pwd)"
 cd "${PROJECT_ROOT}"
 
-for cmd in ssh tar npm curl find mktemp; do
+for cmd in ssh tar node npm curl find mktemp; do
   command -v "${cmd}" >/dev/null 2>&1 || {
     echo "缺少命令: ${cmd}" >&2
     exit 1
@@ -50,9 +50,10 @@ export COPYFILE_DISABLE=1
 export NEXT_DISABLE_TURBOPACK=1
 export NODE_OPTIONS="${NODE_OPTIONS:---max-old-space-size=6144}"
 
-TMP_ARCHIVE="$(mktemp -t admin-web-release.XXXXXX.tgz)"
+RELEASE_TMP="$(mktemp -d "${TMPDIR:-/tmp}/admin-web-release.XXXXXXXX")"
+TMP_ARCHIVE="${RELEASE_TMP}/admin-web-release.tgz"
 cleanup() {
-  rm -f "${TMP_ARCHIVE}"
+  rm -rf "${RELEASE_TMP}"
 }
 trap cleanup EXIT
 
@@ -63,7 +64,7 @@ log() {
 wait_for_ssh() {
   local i
   for i in $(seq 1 20); do
-    if ssh ${SSH_OPTS} "${SSH_USER}@${HOST}" "true" >/dev/null 2>&1; then
+    if TARGET_PLATFORM="$(ssh ${SSH_OPTS} "${SSH_USER}@${HOST}" "uname -sm" 2>/dev/null)"; then
       return 0
     fi
     sleep 1
@@ -89,6 +90,10 @@ build_release() {
     exit 1
   fi
   standalone_app_dir="$(cd "$(dirname "${standalone_server}")" && pwd)"
+
+  log "为 ${TARGET_PLATFORM} 准备图片处理依赖"
+  node scripts/stage-image-runtime.mjs "${standalone_app_dir}" "${RELEASE_TMP}" "${TARGET_PLATFORM}"
+  standalone_app_dir="${RELEASE_TMP}/standalone"
 
   log "打包 standalone 发布产物"
   if [[ -d public ]]; then
@@ -143,6 +148,13 @@ done
 
 sudo chown -R ubuntu:ubuntu "\${REL}"
 test -f "\${REL}/server.js"
+
+# Verify the new release in isolation before moving the current directory.
+sudo bash -lc 'cd "\$1" && node -' bash "\${REL}" <<'CHECK_IMAGE'
+const sharp = require('sharp');
+sharp({create: {width: 8, height: 8, channels: 3, background: 'white'}})
+  .avif().toBuffer().catch(error => { console.error(error); process.exitCode = 1; });
+CHECK_IMAGE
 
 if [[ -d "\${CUR}" ]]; then
   sudo mv "\${CUR}" "\${OLD}"
