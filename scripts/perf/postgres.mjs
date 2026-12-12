@@ -1,5 +1,5 @@
 import {execFileSync} from 'node:child_process';
-import {mkdtempSync, rmSync} from 'node:fs';
+import {chmodSync, cpSync, mkdtempSync, readFileSync, rmSync} from 'node:fs';
 import {createRequire} from 'node:module';
 import {join, resolve} from 'node:path';
 
@@ -14,23 +14,51 @@ export async function localPostgres(bin) {
   });
   let started = false;
   const connection = {host:socket,port:5432,user:'postgres',database:'postgres',ssl:false};
-  const client = new Client(connection);
+  let client;
   const connect = async () => {
     const peer = new Client(connection);
     await peer.connect();
     return peer;
   };
-  const close = async () => {
-    await client.end();
+  const start = async () => {
+    try {
+      run('pg_ctl','-D',data,'-l',join(socket,'log'),'-o',`-k ${socket} -c listen_addresses=''`,'-w','start');
+    } catch(error) {
+      console.error(readFileSync(join(socket,'log'),'utf8').split('\n').slice(-5).join('\n'));
+      throw error;
+    }
+    started = true;
+    client = await connect();
+  };
+  const stop = async () => {
+    await client?.end();
+    client = undefined;
     if (started) run('pg_ctl','-D',data,'-m','fast','-w','stop');
+    started = false;
+  };
+  const close = async () => {
+    await stop();
     rmSync(socket,{recursive:true,force:true});
+  };
+  // Only copy a stopped, disposable cluster. No caller-supplied data paths.
+  const backup = join(socket,'before');
+  const snapshot = async () => {
+    await stop();
+    cpSync(data,backup,{recursive:true,force:false,errorOnExist:true});
+    await start();
+  };
+  const restore = async () => {
+    await stop();
+    rmSync(data,{recursive:true});
+    cpSync(backup,data,{recursive:true});
+    chmodSync(data,0o700);
+    await start();
   };
   try {
     run('initdb','-D',data,'--encoding=UTF8','--locale=C','-U','postgres','--auth-local=trust','--auth-host=reject');
-    run('pg_ctl','-D',data,'-l',join(socket,'log'),'-o',`-k ${socket} -c listen_addresses=''`,'-w','start');
-    started = true;
-    await client.connect();
+    await start();
     return {connect,exec:sql=>client.query(sql),query:(sql,args)=>client.query(sql,args),close,
+      socket,snapshot,restore,restart:async()=>{await stop();await start();},
       version:run('postgres','--version').trim()};
   } catch (error) {
     await close();

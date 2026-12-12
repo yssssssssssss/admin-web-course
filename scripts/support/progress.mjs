@@ -1,7 +1,7 @@
 import {readFileSync} from 'node:fs';
 
 // Called only on a fresh database created by the local benchmark or test.
-export async function installProgress(db, dir) {
+export async function installProgress(db, dir, migrate = true) {
   await db.exec(`
     create table courses(course_id uuid primary key, user_id uuid, owner_id uuid, app_id text, title text, created_at timestamptz, sort_number int);
     create table users(user_id uuid primary key, user_name text, avatar_url text);
@@ -9,7 +9,7 @@ export async function installProgress(db, dir) {
       title text, chapter_number real, chapter_group text);
   `);
   await installProgressTables(db,dir);
-  await db.exec(readFileSync(dir+'/migration/sql/005_learning_progress.sql', 'utf8'));
+  if (migrate) await db.exec(readFileSync(dir+'/migration/sql/005_learning_progress.sql', 'utf8'));
 }
 
 export async function installProgressTables(db, dir) {
