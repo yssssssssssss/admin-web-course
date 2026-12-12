@@ -66,6 +66,10 @@ async function measure(name, setup, run) {
     ...(samples >= 20 ? {p95:percentile(.95)} : {}),
     ...(samples >= 100 ? {p99:percentile(.99)} : {}),
     restCalls:first.restCalls,restBytes:first.restBytes};
+  if (first.uiMs !== undefined && samples>=20) {
+    const uiTimes=results.map(r => r.uiMs).sort((a,b) => a-b);
+    summary.uiP95=uiTimes[Math.ceil(uiTimes.length*.95)-1];
+  }
   assert(results.every(r => r.restCalls === first.restCalls && r.httpCalls === first.httpCalls),
     'inconsistent request count for '+name);
   report.scenarios[name] = {summary, first, samples:results};
@@ -262,12 +266,14 @@ async function drive(base) {
         assert(responses.every(r => r.ok()), 'failed activity request');
         await page.waitForFunction(first=>
           document.querySelector('[draggable=true] h4')?.textContent===first,crossPage ? 'A-'+(n-18) : 'A-2');
+        if(db.dashboard) await page.getByText('排序已保存',{exact:true}).waitFor();
+        const uiMs=db.dashboard ? round(performance.now()-start) : undefined;
         assert.equal(await cards.last().locator('h4').textContent(),'A-1');
         const saved = await db.order();
         assert.deepEqual(saved.map(a=>a.title),Array.from({length:n},(_,i)=>'A-'+((i+1)%n+1)));
         assert(saved.every((a,i)=>a.sort_number===i+1));
         const domNodes = await page.locator('*').count();
-        return {ms,domNodes,httpCalls:responses.length,writes:responses.filter(r=>r.request().method()==='POST').length};
+        return {ms,uiMs,domNodes,httpCalls:responses.length,writes:responses.filter(r=>r.request().method()==='POST').length};
       });
       if (n === 20 && report.scenarios['activity-drag-20'].first.httpCalls === 1) {
         // Simulate another editor committing before the server handles our drop.
