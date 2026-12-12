@@ -17,10 +17,10 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ co
     return NextResponse.json({ error: '缺少课程ID' }, { status: 400 })
   }
 
-  const rawBody = (await request.json().catch(() => ({}))) as any
+  const rawBody: { onshow?: unknown; is_free?: unknown } | null = await request.json().catch(() => null)
 
   // 构建更新字段对象
-  const updateFields: Record<string, any> = {}
+  const updateFields: { onshow?: boolean; is_free?: boolean; is_show?: boolean } = {}
 
   // 处理 onshow 字段
   const rawOnshow = rawBody?.onshow

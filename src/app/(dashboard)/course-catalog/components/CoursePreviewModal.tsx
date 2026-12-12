@@ -54,9 +54,6 @@ export const CoursePreviewModal: React.FC<CoursePreviewModalProps> = ({
     videos: chapter.videos || []
   }));
 
-  // 获取最后一个视频，用于上次观看标记
-  const lastVideo = treeData.flatMap(chapter => chapter.videos)[treeData.flatMap(chapter => chapter.videos).length - 1];
-  
   // 定义视频播放状态类型
   interface VideoState {
     currentVideoId: string | null;
@@ -307,7 +304,7 @@ export const CoursePreviewModal: React.FC<CoursePreviewModalProps> = ({
             {activeTab === 'directory' && (
               <div className="bg-white">
                 {/* 章节和视频列表 */}
-                {treeData.map((chapter, chapterIndex) => (
+                {treeData.map(chapter => (
                   <div key={chapter.id} className="border-b border-gray-50">
                     {/* 章节标题 - 可点击展开/收缩 */}
                     <div 
@@ -340,7 +337,7 @@ export const CoursePreviewModal: React.FC<CoursePreviewModalProps> = ({
                     {/* 视频列表 - 根据展开状态显示/隐藏 */}
                     {expandedChapters[chapter.id] && (
                       <div className="px-10">
-                        {chapter.videos.map((video, videoIndex) => (
+                        {chapter.videos.map(video => (
                           <div 
                             key={video.id} 
                             className={`py-3 border-b border-gray-50 flex items-start gap-3 cursor-pointer transition-all hover:bg-gray-50 ${currentVideoId === video.id ? 'bg-blue-50/50 -mx-4 px-4' : ''}`}

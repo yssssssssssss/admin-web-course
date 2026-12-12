@@ -170,7 +170,10 @@ export function WechatAuthorizationsClient() {
   }, [status]);
 
   const canGenerate = Boolean(status?.state.hasTicket && configReady);
-  const activeAuthorizers = status?.state.authorizers.filter((item) => item.status === "authorized") || [];
+  const activeAuthorizers = useMemo(
+    () => status?.state.authorizers.filter((item) => item.status === "authorized") ?? [],
+    [status?.state.authorizers],
+  );
   const selectedAuthorizer = activeAuthorizers.find((item) => item.authorizerAppId === selectedAuthorizerAppId);
   const latestUpload = selectedAuthorizer?.latestUpload;
   const allActiveSelected = activeAuthorizers.length > 0 && activeAuthorizers.every((item) => selectedBatchAppIds.includes(item.authorizerAppId));

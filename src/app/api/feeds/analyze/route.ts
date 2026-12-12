@@ -1,4 +1,6 @@
 import { NextResponse } from "next/server";
+import { isJsonObject } from "@/lib/strict_json";
+import { errorMessage } from "@/lib/error-message";
 import { isUuid } from "@/lib/course-access";
 import { getSessionUser } from "@/lib/server-session";
 import { getSupabaseServiceClient } from "@/lib/supabase";
@@ -92,7 +94,7 @@ const normalizeSeasonLabels = (input: unknown) => {
   return Array.from(out);
 };
 
-const stripLeadingLabel = (value: string, labels: string[]) => {
+const stripLeadingLabel = (value: unknown, labels: string[]) => {
   let out = clean(value);
   if (!out) return "";
   for (const label of labels) {
@@ -237,19 +239,20 @@ export async function POST(request: Request) {
       model: requestedModel,
     });
 
-    const promptTop = stripLeadingLabel(parsed?.prompt_top, ["上装"]);
-    const promptTop1 = stripLeadingLabel(parsed?.prompt_top1, ["外套", "上装外套", "上装1", "上装一"]);
-    const promptTop2 = stripLeadingLabel(parsed?.prompt_top2, ["内搭", "上装内搭", "上装2", "上装二"]);
-    const promptBottom = stripLeadingLabel(parsed?.prompt_bottom, ["下装"]);
-    const promptShoes = stripLeadingLabel(parsed?.prompt_shoes, ["鞋子", "鞋"]);
-    const promptAccessories = stripLeadingLabel(parsed?.prompt_accessories, ["配饰", "饰品"]);
-    const promptScene = stripLeadingLabel(parsed?.prompt_scene, ["场景"]);
-    const styleSummary = stripLeadingLabel(parsed?.style_summary, ["服饰总结", "风格总结", "总结", "style_summary"]);
-    const scenes = filterAllowed(normalizeSceneLabels(parsed?.suitable_scenes), SCENE_LABELS);
-    const seasons = filterAllowed(normalizeSeasonLabels(parsed?.suitable_seasons), SEASONS);
-    const styles = filterAllowed(normalizeStyleLabels(parsed?.character_style), STYLE_LABELS);
+    if (!isJsonObject(parsed)) throw new Error("分析结果格式错误");
+    const promptTop = stripLeadingLabel(parsed.prompt_top, ["上装"]);
+    const promptTop1 = stripLeadingLabel(parsed.prompt_top1, ["外套", "上装外套", "上装1", "上装一"]);
+    const promptTop2 = stripLeadingLabel(parsed.prompt_top2, ["内搭", "上装内搭", "上装2", "上装二"]);
+    const promptBottom = stripLeadingLabel(parsed.prompt_bottom, ["下装"]);
+    const promptShoes = stripLeadingLabel(parsed.prompt_shoes, ["鞋子", "鞋"]);
+    const promptAccessories = stripLeadingLabel(parsed.prompt_accessories, ["配饰", "饰品"]);
+    const promptScene = stripLeadingLabel(parsed.prompt_scene, ["场景"]);
+    const styleSummary = stripLeadingLabel(parsed.style_summary, ["服饰总结", "风格总结", "总结", "style_summary"]);
+    const scenes = filterAllowed(normalizeSceneLabels(parsed.suitable_scenes), SCENE_LABELS);
+    const seasons = filterAllowed(normalizeSeasonLabels(parsed.suitable_seasons), SEASONS);
+    const styles = filterAllowed(normalizeStyleLabels(parsed.character_style), STYLE_LABELS);
 
-    const updates: Record<string, any> = {
+    const updates: Record<string, string | number | string[]> = {
       ai_analyzed_at: new Date().toISOString(),
       ai_provider: provider,
       ai_model: modelUsed,
@@ -298,8 +301,8 @@ export async function POST(request: Request) {
     }
 
     return NextResponse.json({ data: updated });
-  } catch (error: any) {
-    const message = error?.message ? String(error.message) : "分析失败";
+  } catch (error) {
+    const message = errorMessage(error, "分析失败");
     return NextResponse.json({ error: message }, { status: 500 });
   }
 }

@@ -3,28 +3,23 @@
 /**
  * 活动管理组件
  * 用于创建、编辑、删除和管理社区活动
- * 集成了Quill富文本编辑器，支持活动详情的编辑、自动保存和预览
+ * 集成了Quill富文本编辑器，支持活动详情的编辑和自动保存
  */
 
 import { LazyImage } from "@/components/LazyImage";
 import { Pager } from "@/components/dashboard/Pager";
 import { useDashboardPage } from "@/hooks/useDashboardPage";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { Activity } from "@/lib/services/community";
 import {
   Calendar,
-  MapPin,
   Edit2,
   Trash2,
-  RotateCcw,
   Plus,
   Image as ImageIcon
 } from "lucide-react";
-// 确保Quill只在客户端导入
+import { useActivityEditor } from "./useActivityEditor";
 import "quill/dist/quill.snow.css";
-// 使用any类型避免TypeScript编译错误
-let Quill: any;
-import DOMPurify from "dompurify";
 
 const emptyForm: Activity = {
   title: "",
@@ -35,15 +30,18 @@ const emptyForm: Activity = {
   status: "draft",
 };
 
-// 定义活动详情类型
-interface CommunityDetail {
-  id?: number;
-  activite_id?: string;
-  html: string;
-  delta: string;
-  created_at?: string;
-  update_at?: string;
-}
+const uploadCover = async (file: File) => {
+  const formData = new FormData();
+  formData.append("file", file);
+  formData.append("folder", "community");
+  const res = await fetch("/api/uploads/cos", {
+    method: "POST",
+    body: formData,
+  });
+  if (!res.ok) throw new Error("上传失败");
+  const data = await res.json();
+  return data.url as string;
+};
 
 export function ActivityManager() {
   const [form, setForm] = useState<Activity>(emptyForm);
@@ -56,42 +54,21 @@ export function ActivityManager() {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const dragIndex = useRef<number | null>(null);
   const ordering = useRef(false);
-  
-  // Quill编辑器相关状态
-  const [communityDetail, setCommunityDetail] = useState<CommunityDetail>({
-    html: '',
-    delta: ''
-  });
-  const [previewHtml, setPreviewHtml] = useState<string>('');
-  const editorRef = useRef<HTMLDivElement | null>(null);
-  const quillRef = useRef<any | null>(null);
-  const saveTimerRef = useRef<NodeJS.Timeout | null>(null);
   const [isEditorVisible, setIsEditorVisible] = useState<boolean>(false);
-  const [isSavingDetail, setIsSavingDetail] = useState<boolean>(false);
-  const [lastSaved, setLastSaved] = useState<string>('');
-  const [autoSaveCountdown, setAutoSaveCountdown] = useState<number>(60);
-  const [isLoadingDetail, setIsLoadingDetail] = useState<boolean>(false);
   const [showSuccessModal, setShowSuccessModal] = useState<boolean>(false);
   const [showAddButton, setShowAddButton] = useState<boolean>(false);
   // 统一提示弹窗状态
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [toastVisible, setToastVisible] = useState<boolean>(false);
   const [toastType, setToastType] = useState<'success' | 'error'>('success');
-  // 自动保存优化：使用Ref跟踪初始内容，避免闭包问题
-  const initialContentRef = useRef<{ html: string; delta: string } | null>(null);
 
-  const uploadCover = async (file: File) => {
-    const formData = new FormData();
-    formData.append("file", file);
-    formData.append("folder", "community");
-    const res = await fetch("/api/uploads/cos", {
-      method: "POST",
-      body: formData,
-    });
-    if (!res.ok) throw new Error("上传失败");
-    const data = await res.json();
-    return data.url as string;
-  };
+  const showToast = useCallback((message: string, type: 'success' | 'error' = 'success') => {
+    setToastMessage(message);
+    setToastType(type);
+    setToastVisible(true);
+  }, []);
+  const { editorRef, saveCommunityDetail, isLoadingDetail, isSavingDetail, lastSaved, autoSaveCountdown } =
+    useActivityEditor(isEditorVisible ? form.id : undefined, uploadCover, showToast);
 
   const openFilePicker = () => fileInputRef.current?.click();
 
@@ -154,8 +131,6 @@ export function ActivityManager() {
         setForm(createdActivity);
         // 自动打开编辑器
         setIsEditorVisible(true);
-        // 获取活动详情
-        fetchCommunityDetail(createdActivity.id);
         // 显示成功弹窗
         setShowSuccessModal(true);
       }
@@ -173,53 +148,6 @@ export function ActivityManager() {
       setSaving(false);
     }
   };
-  
-  // 监听表单变化，当活动ID变化时重新获取活动详情
-  useEffect(() => {
-    if (form.id) {
-      fetchCommunityDetail(form.id);
-    }
-  }, [form.id]);
-  
-  // 当编辑器可见时初始化Quill编辑器
-  useEffect(() => {
-    if (isEditorVisible) {
-      // 延迟初始化，确保DOM已渲染
-      const timer = setTimeout(async () => {
-        await initQuillEditor();
-      }, 100);
-      
-      return () => {
-        clearTimeout(timer);
-      };
-    } else {
-      // 编辑器不可见时，销毁Quill实例
-      if (quillRef.current) {
-        quillRef.current = null;
-        if (editorRef.current) {
-          editorRef.current.innerHTML = '';
-        }
-      }
-      
-      // 清除自动保存定时器
-      if (saveTimerRef.current) {
-        clearInterval(saveTimerRef.current);
-        saveTimerRef.current = null;
-      }
-    }
-  }, [isEditorVisible]);
-  
-
-  
-  // 组件卸载时清除定时器
-  useEffect(() => {
-    return () => {
-      if (saveTimerRef.current) {
-        clearInterval(saveTimerRef.current);
-        saveTimerRef.current = null;
-      }
-    };
-  }, []);
   
   // 弹窗自动关闭效果
   useEffect(() => {
@@ -241,13 +169,6 @@ export function ActivityManager() {
     }
   }, [form.id, isEditorVisible]);
   
-  // 统一显示提示弹窗的函数
-  const showToast = (message: string, type: 'success' | 'error' = 'success') => {
-    setToastMessage(message);
-    setToastType(type);
-    setToastVisible(true);
-  };
-  
   // 提示弹窗自动关闭效果
   useEffect(() => {
     if (toastVisible) {
@@ -259,469 +180,6 @@ export function ActivityManager() {
     }
   }, [toastVisible]);
   
-  // 创建Shadow DOM容器的ref
-  const previewRef = useRef<HTMLDivElement | null>(null);
-  const shadowRootRef = useRef<ShadowRoot | null>(null);
-  
-  // 客户端调试：检查previewHtml的变化和DOMPurify处理结果
-  useEffect(() => {
-    if (typeof window !== 'undefined' && previewHtml) {
-      console.log('=== 客户端调试信息 ===');
-      console.log('预览HTML原始内容:', previewHtml);
-      
-      try {
-        const sanitizedHtml = DOMPurify.sanitize(previewHtml, {
-          ALLOWED_TAGS: ['p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'strong', 'em', 'u', 's', 'ul', 'ol', 'li', 'img', 'video', 'audio', 'a', 'blockquote', 'pre', 'code', 'span', 'div', 'br', 'hr', 'table', 'thead', 'tbody', 'tr', 'td', 'th', 'sup', 'sub', 'del', 'ins', 'mark', 'small', 'i', 'b', 'textarea', 'iframe', 'section', 'article', 'header', 'footer', 'nav', 'figure', 'figcaption', 'picture', 'source'],
-          ALLOWED_ATTR: ['href', 'src', 'alt', 'width', 'height', 'style', 'class', 'target', 'controls', 'autoplay', 'loop', 'muted', 'title', 'align', 'valign', 'colspan', 'rowspan', 'loading', 'decoding', 'sizes', 'srcset'],
-          FORBID_ATTR: ['onerror', 'onload', 'onclick', 'onmouseover', 'onmouseout', 'onkeydown', 'onkeyup', 'onkeypress', 'onfocus', 'onblur', 'onchange', 'oninput', 'onsubmit', 'onreset', 'onselect', 'onfocusin', 'onfocusout'],
-          ALLOW_DATA_ATTR: true,
-          KEEP_CONTENT: true,
-          ALLOW_UNKNOWN_PROTOCOLS: false
-        });
-        console.log('DOMPurify处理后的HTML:', sanitizedHtml);
-        console.log('HTML标签结构:', sanitizedHtml.match(/<([a-z][a-z0-9]*)[^>]*>/gi) || []);
-      } catch (error) {
-        console.error('DOMPurify处理失败:', error);
-      }
-    }
-  }, [previewHtml]);
-  
-  // 实现Shadow DOM样式隔离
-  useEffect(() => {
-    // 确保只在客户端执行
-    if (typeof window !== 'undefined' && typeof document !== 'undefined' && previewRef.current) {
-      // 清空现有的Shadow DOM内容
-      if (shadowRootRef.current) {
-        shadowRootRef.current.innerHTML = '';
-      }
-      
-      try {
-        // 获取或创建Shadow DOM
-        let shadowRoot = previewRef.current.shadowRoot;
-        if (!shadowRoot) {
-          shadowRoot = previewRef.current.attachShadow({ mode: 'open' });
-        }
-        shadowRootRef.current = shadowRoot;
-        
-        // 添加样式到Shadow DOM
-        const style = document.createElement('style');
-        style.textContent = `
-          /* 完整的样式重置，确保预览内容不受外部样式影响 */
-          * {
-            margin: 0;
-            padding: 0;
-            box-sizing: border-box;
-          }
-          
-          /* 确保预览容器可见 */
-          .preview-container {
-            width: 100%;
-            height: 100%;
-            background-color: #ffffff;
-            color: #333333;
-            overflow: auto;
-          }
-          
-          .preview-content {
-            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-            font-size: 14px;
-            line-height: 1.5;
-            color: #333333;
-            background-color: #ffffff;
-            white-space: pre-wrap;
-            word-wrap: break-word;
-            padding: 1em;
-            min-height: 200px;
-          }
-          
-          /* 标题样式 */
-          .preview-content h1 {
-            font-size: 2.5em;
-            font-weight: bold;
-            margin: 1.5em 0 0.5em 0;
-            color: #1a1a1a;
-            display: block;
-          }
-          
-          .preview-content h2 {
-            font-size: 2em;
-            font-weight: bold;
-            margin: 1.5em 0 0.5em 0;
-            color: #1a1a1a;
-            display: block;
-          }
-          
-          .preview-content h3 {
-            font-size: 1.5em;
-            font-weight: bold;
-            margin: 1.5em 0 0.5em 0;
-            color: #1a1a1a;
-            display: block;
-          }
-          
-          /* 段落样式 */
-          .preview-content p {
-            margin: 1em 0;
-            line-height: 1.6;
-            display: block;
-          }
-          
-          /* 有序列表样式 - 与Quill编辑器保持一致 */
-          .preview-content ol {
-            margin: 0.5em 0;
-            padding-left: 2em;
-            list-style-type: decimal;
-            display: block;
-          }
-          
-          /* 无序列表样式 - 与Quill编辑器保持一致 */
-          .preview-content ul {
-            margin: 0.5em 0;
-            padding-left: 2em;
-            list-style-type: disc;
-            display: block;
-          }
-          
-          /* 列表项样式 - 与Quill编辑器保持一致 */
-          .preview-content li {
-            margin: 0;
-            line-height: 1.6;
-            display: list-item;
-          }
-          
-          /* 嵌套列表样式 - 与Quill编辑器保持一致 */
-          .preview-content ol ol,
-          .preview-content ul ol,
-          .preview-content ol ul,
-          .preview-content ul ul {
-            margin: 0;
-            padding-left: 2em;
-          }
-          
-          /* 图片样式 */
-          .preview-content img {
-            max-width: 100%;
-            height: auto;
-            margin: 1.5em 0;
-            border-radius: 0.5rem;
-            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
-            display: block;
-          }
-          
-          /* 空内容样式 */
-          .empty-preview {
-            display: flex;
-            justify-content: center;
-            align-items: center;
-            height: 200px;
-            color: #999999;
-            font-size: 14px;
-          }
-        `;
-        
-        shadowRoot.appendChild(style);
-        
-        // 创建预览容器
-        const previewContainer = document.createElement('div');
-        previewContainer.className = 'preview-container';
-        shadowRoot.appendChild(previewContainer);
-        
-        // 初始更新
-        const updateShadowContent = () => {
-          if (shadowRootRef.current && typeof document !== 'undefined') {
-            // 查找预览容器
-            const previewContainer = shadowRootRef.current.querySelector('.preview-container');
-            if (previewContainer) {
-              // 清除旧内容
-              const oldContent = previewContainer.querySelector('.preview-content');
-              if (oldContent) {
-                oldContent.remove();
-              }
-              
-              // 清除旧的空内容提示
-              const oldEmptyContent = previewContainer.querySelector('.empty-preview');
-              if (oldEmptyContent) {
-                oldEmptyContent.remove();
-              }
-              
-              // 检查预览内容是否为空
-              if (!previewHtml || previewHtml.trim() === '') {
-                // 显示空内容提示
-                const emptyContainer = document.createElement('div');
-                emptyContainer.className = 'empty-preview';
-                emptyContainer.textContent = '预览区域为空，请在左侧编辑器中输入内容';
-                previewContainer.appendChild(emptyContainer);
-              } else {
-                // 处理非空内容
-                const sanitizedHtml = DOMPurify.sanitize(previewHtml || '', {
-                  ALLOWED_TAGS: ['p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'strong', 'em', 'u', 's', 'ul', 'ol', 'li', 'img', 'video', 'audio', 'a', 'blockquote', 'pre', 'code', 'span', 'div', 'br', 'hr', 'table', 'thead', 'tbody', 'tr', 'td', 'th', 'sup', 'sub', 'del', 'ins', 'mark', 'small', 'i', 'b'],
-                  ALLOWED_ATTR: ['href', 'src', 'alt', 'width', 'height', 'style', 'class', 'target', 'controls', 'autoplay', 'loop', 'muted', 'title'],
-                  FORBID_ATTR: ['onerror', 'onload', 'onclick', 'onmouseover', 'onmouseout', 'onkeydown', 'onkeyup', 'onkeypress', 'onfocus', 'onblur', 'onchange', 'oninput', 'onsubmit', 'onreset', 'onselect', 'onfocusin', 'onfocusout'],
-                  ALLOW_DATA_ATTR: true,
-                  KEEP_CONTENT: true,
-                  ALLOW_UNKNOWN_PROTOCOLS: false
-                });
-                
-                // 创建内容容器
-                const contentContainer = document.createElement('div');
-                contentContainer.className = 'preview-content';
-                contentContainer.innerHTML = sanitizedHtml;
-                
-                // 添加新内容
-                previewContainer.appendChild(contentContainer);
-              }
-            }
-          }
-        };
-        
-        // 初始更新
-        updateShadowContent();
-        
-        // 保存清理函数
-        return () => {
-          if (previewRef.current?.shadowRoot) {
-            previewRef.current.shadowRoot.innerHTML = '';
-            shadowRootRef.current = null;
-          }
-        };
-      } catch (error) {
-        console.error('创建Shadow DOM失败:', error);
-      }
-    }
-  }, []);
-  
-  // 当previewHtml变化时，更新Shadow DOM内容
-  useEffect(() => {
-    // 确保只在客户端执行
-    if (typeof window !== 'undefined' && typeof document !== 'undefined') {
-      // 如果Shadow DOM不存在，先创建
-      if (!shadowRootRef.current && previewRef.current) {
-        try {
-          // 创建Shadow DOM
-          const shadowRoot = previewRef.current.attachShadow({ mode: 'open' });
-          shadowRootRef.current = shadowRoot;
-          
-          // 添加样式到Shadow DOM
-          const style = document.createElement('style');
-          style.textContent = `
-            /* 完整的样式重置，确保预览内容不受外部样式影响 */
-            * {
-              margin: 0;
-              padding: 0;
-              box-sizing: border-box;
-            }
-            
-            /* 确保预览容器可见 */
-            .preview-container {
-              width: 100%;
-              height: 100%;
-              background-color: #ffffff;
-              color: #333333;
-              overflow: auto;
-            }
-            
-            .preview-content {
-              font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
-              font-size: 14px;
-              line-height: 1.5;
-              color: #333333;
-              background-color: #ffffff;
-              white-space: pre-wrap;
-              word-wrap: break-word;
-              padding: 1em;
-              min-height: 200px;
-            }
-            
-            /* 标题样式 */
-            .preview-content h1 {
-              font-size: 2.5em;
-              font-weight: bold;
-              margin: 1.5em 0 0.5em 0;
-              color: #1a1a1a;
-              display: block;
-            }
-            
-            .preview-content h2 {
-              font-size: 2em;
-              font-weight: bold;
-              margin: 1.5em 0 0.5em 0;
-              color: #1a1a1a;
-              display: block;
-            }
-            
-            .preview-content h3 {
-              font-size: 1.5em;
-              font-weight: bold;
-              margin: 1.5em 0 0.5em 0;
-              color: #1a1a1a;
-              display: block;
-            }
-            
-            .preview-content h4 {
-              font-size: 1.25em;
-              font-weight: bold;
-              margin: 1.5em 0 0.5em 0;
-              color: #1a1a1a;
-              display: block;
-            }
-            
-            .preview-content h5 {
-              font-size: 1.1em;
-              font-weight: bold;
-              margin: 1.5em 0 0.5em 0;
-              color: #1a1a1a;
-              display: block;
-            }
-            
-            .preview-content h6 {
-              font-size: 1em;
-              font-weight: bold;
-              margin: 1.5em 0 0.5em 0;
-              color: #1a1a1a;
-              display: block;
-            }
-            
-            /* 段落样式 */
-            .preview-content p {
-              font-size: 14px;
-              line-height: 1.6;
-              margin: 1em 0;
-              color: #333333;
-              display: block;
-            }
-            
-            /* 有序列表样式 - 与Quill编辑器保持一致 */
-            .preview-content ol {
-              margin: 0.5em 0;
-              padding-left: 2em;
-              list-style-type: decimal;
-              display: block;
-            }
-            
-            /* 无序列表样式 - 与Quill编辑器保持一致 */
-            .preview-content ul {
-              margin: 0.5em 0;
-              padding-left: 2em;
-              list-style-type: disc;
-              display: block;
-            }
-            
-            /* 列表项样式 - 与Quill编辑器保持一致 */
-            .preview-content li {
-              margin: 0;
-              line-height: 1.6;
-              display: list-item;
-            }
-            
-            /* 嵌套列表样式 - 与Quill编辑器保持一致 */
-            .preview-content ol ol,
-            .preview-content ul ol,
-            .preview-content ol ul,
-            .preview-content ul ul {
-              margin: 0;
-              padding-left: 2em;
-            }
-            
-            /* 图片样式 */
-            .preview-content img {
-              max-width: 100%;
-              height: auto;
-              margin: 1.5em 0;
-              border-radius: 0.5rem;
-              box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
-              display: block;
-            }
-            
-            /* 统一文本样式 */
-            .preview-content strong,
-            .preview-content b {
-              font-weight: bold;
-            }
-            
-            .preview-content em,
-            .preview-content i {
-              font-style: italic;
-            }
-            
-            .preview-content u {
-              text-decoration: underline;
-            }
-            
-            .preview-content s {
-              text-decoration: line-through;
-            }
-            
-            /* 空内容样式 */
-            .empty-preview {
-              display: flex;
-              justify-content: center;
-              align-items: center;
-              height: 200px;
-              color: #999999;
-              font-size: 14px;
-            }
-          `;
-          
-          shadowRoot.appendChild(style);
-          
-          // 创建预览容器
-          const previewContainer = document.createElement('div');
-          previewContainer.className = 'preview-container';
-          shadowRoot.appendChild(previewContainer);
-        } catch (error) {
-          console.error('创建Shadow DOM失败:', error);
-          return;
-        }
-      }
-      
-      // 现在更新Shadow DOM内容
-      if (shadowRootRef.current) {
-        // 查找预览容器
-        const previewContainer = shadowRootRef.current.querySelector('.preview-container');
-        if (previewContainer) {
-          // 清除旧内容
-          const oldContent = previewContainer.querySelector('.preview-content');
-          if (oldContent) {
-            oldContent.remove();
-          }
-          
-          // 清除旧的空内容提示
-          const oldEmptyContent = previewContainer.querySelector('.empty-preview');
-          if (oldEmptyContent) {
-            oldEmptyContent.remove();
-          }
-          
-          // 检查预览内容是否为空
-          if (!previewHtml || previewHtml.trim() === '') {
-            // 显示空内容提示
-            const emptyContainer = document.createElement('div');
-            emptyContainer.className = 'empty-preview';
-            emptyContainer.textContent = '预览区域为空，请在左侧编辑器中输入内容';
-            previewContainer.appendChild(emptyContainer);
-          } else {
-            // 处理非空内容
-            const sanitizedHtml = DOMPurify.sanitize(previewHtml || '', {
-              ALLOWED_TAGS: ['p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'strong', 'em', 'u', 's', 'ul', 'ol', 'li', 'img', 'video', 'audio', 'a', 'blockquote', 'pre', 'code', 'span', 'div', 'br', 'hr', 'table', 'thead', 'tbody', 'tr', 'td', 'th', 'sup', 'sub', 'del', 'ins', 'mark', 'small', 'i', 'b'],
-              ALLOWED_ATTR: ['href', 'src', 'alt', 'width', 'height', 'style', 'class', 'target', 'controls', 'autoplay', 'loop', 'muted', 'title'],
-              FORBID_ATTR: ['onerror', 'onload', 'onclick', 'onmouseover', 'onmouseout', 'onkeydown', 'onkeyup', 'onkeypress', 'onfocus', 'onblur', 'onchange', 'oninput', 'onsubmit', 'onreset', 'onselect', 'onfocusin', 'onfocusout'],
-              ALLOW_DATA_ATTR: true,
-              KEEP_CONTENT: true,
-              ALLOW_UNKNOWN_PROTOCOLS: false
-            });
-            
-            // 创建内容容器
-            const contentContainer = document.createElement('div');
-            contentContainer.className = 'preview-content';
-            contentContainer.innerHTML = sanitizedHtml;
-            
-            // 添加新内容
-            previewContainer.appendChild(contentContainer);
-          }
-        }
-      }
-    }
-  }, [previewHtml]);
-
   const handleDelete = async (id?: string) => {
     if (!id) return;
     if (saving || ordering.current || !confirm("确认删除该活动？")) return;
@@ -737,528 +195,11 @@ export function ActivityManager() {
     }
   };
 
-  // 初始化Quill编辑器
-  const initQuillEditor = async () => {
-    // 确保在客户端执行
-    if (typeof window === 'undefined' || typeof document === 'undefined') {
-      console.error('初始化Quill编辑器失败: 只能在客户端执行');
-      return;
-    }
-    
-    if (!editorRef.current) {
-      console.error('初始化Quill编辑器失败: editorRef.current不存在');
-      return;
-    }
-    
-    // 添加状态保护，避免重复初始化
-    if (quillRef.current) {
-      console.log('Quill编辑器已存在，跳过初始化');
-      return;
-    }
-    
-    console.log('开始初始化Quill编辑器，当前delta:', communityDetail.delta ? '存在' : '不存在');
-    
-    // 配置中文工具栏
-    const toolbarOptions = [
-      ['bold', 'italic', 'underline', 'strike'],        // 加粗、斜体、下划线、删除线
-      [{ 'color': [] }, { 'background': [] }],          // 文字颜色、背景颜色
-      ['clean'],                                        // 清除格式
-      [{ 'list': 'ordered'}],     // 有序列表、无序列表
-      //['blockquote', 'code-block'],                     // 引用、代码块
-      //[{ 'indent': '-1'}, { 'indent': '+1' }],          // 减少缩进、增加缩进
-      //[{ 'align': [] }],                                // 对齐方式
-      //[{ 'header': [1, 2, 3, 4, 5, 6, false] }],        // 标题级别
-      [{ 'header': 1 }, { 'header': 2 }, { 'header': 3 }, { 'header': 4 }, { 'header': 5 }, { 'header': 6 }],               // 标题1、标题2、标题3
-      //[{ 'script': 'sub'}, { 'script': 'super' }],      // 下标、上标
-      //[{ 'direction': 'rtl' }],                         // 文字方向
-      //[{ 'size': ['small', false, 'large', 'huge'] }],  // 字体大小
-      //[{ 'font': [] }],                                 // 字体
-      ['image']                                // 图片、视频, 'video'
-    ];
-    
-    try {
-      // 动态导入Quill，确保只在客户端执行
-      const Quill = (await import('quill')).default;
-      
-      // 创建Quill实例
-      const quill = new Quill(editorRef.current, {
-        theme: 'snow',
-        placeholder: '请输入活动详情...',
-        modules: {
-          toolbar: {
-            container: toolbarOptions,
-            handlers: {
-              image: handleImageUpload,
-              video: handleVideoUpload
-            }
-          },
-          heading: {
-            mapped: true // 使用标准h1-h6标签而非header属性
-          }
-        }
-      });
-      
-      quillRef.current = quill;
-      console.log('Quill编辑器实例创建成功');
-      
-      // 设置初始内容，确保delta有效
-      if (communityDetail.delta) {
-        try {
-          const delta = JSON.parse(communityDetail.delta);
-          // 验证delta是有效的Quill delta格式
-          if (Array.isArray(delta.ops)) {
-            quill.setContents(delta);
-            console.log('编辑器初始内容设置成功');
-          } else {
-            console.warn('delta格式无效，跳过初始内容设置');
-          }
-        } catch (parseError) {
-          console.error('解析delta失败，跳过初始内容设置:', parseError);
-        }
-      }
-      
-      // 监听内容变化，更新预览
-      quill.on('text-change', () => {
-        const html = quill.root.innerHTML;
-        const delta = JSON.stringify(quill.getContents());
-        
-        // 添加调试代码，查看Quill生成的HTML结构
-        console.log('Quill生成的HTML:', html);
-        console.log('Delta内容:', delta);
-        
-        setCommunityDetail(prev => ({
-          ...prev,
-          html,
-          delta
-        }));
-        setPreviewHtml(html);
-        
-        // 调试预览HTML的处理
-        const sanitizedHtml = DOMPurify.sanitize(html, {
-          ALLOWED_TAGS: ['p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'strong', 'em', 'u', 's', 'ul', 'ol', 'li', 'img', 'video', 'audio', 'a', 'blockquote', 'pre', 'code', 'span', 'div', 'br', 'hr', 'table', 'thead', 'tbody', 'tr', 'td', 'th', 'sup', 'sub', 'del', 'ins', 'mark', 'small', 'i', 'b', 'textarea', 'iframe', 'section', 'article', 'header', 'footer', 'nav', 'figure', 'figcaption', 'picture', 'source'],
-          ALLOWED_ATTR: ['href', 'src', 'alt', 'width', 'height', 'style', 'class', 'target', 'controls', 'autoplay', 'loop', 'muted', 'title', 'align', 'valign', 'colspan', 'rowspan', 'loading', 'decoding', 'sizes', 'srcset'],
-          FORBID_ATTR: ['onerror', 'onload', 'onclick', 'onmouseover', 'onmouseout', 'onkeydown', 'onkeyup', 'onkeypress', 'onfocus', 'onblur', 'onchange', 'oninput', 'onsubmit', 'onreset', 'onselect', 'onfocusin', 'onfocusout'],
-          ALLOW_DATA_ATTR: true,
-          KEEP_CONTENT: true,
-          ALLOW_UNKNOWN_PROTOCOLS: false
-        });
-        console.log('Quill生成的HTML经过DOMPurify处理后:', sanitizedHtml);
-        
-        // 比较当前内容与初始内容，只有内容不同时才触发自动保存
-        const initialContent = initialContentRef.current;
-        if (initialContent) {
-          // 内容不同，触发自动保存
-          if (html !== initialContent.html || delta !== initialContent.delta) {
-            console.log('内容发生变化，重置自动保存定时器');
-            resetAutoSaveTimer();
-          } else {
-            console.log('内容未变化，跳过自动保存定时器重置');
-          }
-        } else {
-          // 没有初始内容，直接触发自动保存
-          console.log('没有初始内容，重置自动保存定时器');
-          resetAutoSaveTimer();
-        }
-      });
-      
-      console.log('Quill编辑器初始化完成');
-    } catch (error) {
-      console.error('初始化Quill编辑器失败:', error);
-      // 清理资源
-      quillRef.current = null;
-      if (editorRef.current) {
-        editorRef.current.innerHTML = '';
-      }
-    }
-  };
-  
-  // 图片上传处理
-  const handleImageUpload = () => {
-    // 确保在客户端执行
-    if (typeof window === 'undefined' || typeof document === 'undefined') {
-      console.error('图片上传只能在客户端执行');
-      return;
-    }
-    
-    const input = document.createElement('input');
-    input.setAttribute('type', 'file');
-    input.setAttribute('accept', 'image/*');
-    input.click();
-    
-    input.onchange = async () => {
-      const file = input.files?.[0];
-      if (!file) return;
-      
-      try {
-        // 使用现有的上传封面逻辑
-        const url = await uploadCover(file);
-        
-        // 将图片插入到编辑器中
-        if (quillRef.current) {
-          const range = quillRef.current.getSelection(true);
-          quillRef.current.insertEmbed(range.index, 'image', url);
-        }
-      } catch (err) {
-        console.error('图片上传失败:', err);
-        const errorMessage = err instanceof Error ? err.message : '图片上传失败';
-        showToast(errorMessage, 'error');
-      }
-    };
-  };
-  
-  // 视频上传处理
-  const handleVideoUpload = () => {
-    // 确保在客户端执行
-    if (typeof window === 'undefined' || typeof document === 'undefined') {
-      console.error('视频上传只能在客户端执行');
-      return;
-    }
-    
-    const input = document.createElement('input');
-    input.setAttribute('type', 'file');
-    input.setAttribute('accept', 'video/*');
-    input.click();
-    
-    input.onchange = async () => {
-      const file = input.files?.[0];
-      if (!file) return;
-      
-      try {
-        // 使用现有的上传封面逻辑
-        const url = await uploadCover(file);
-        
-        // 将视频插入到编辑器中
-        if (quillRef.current) {
-          const range = quillRef.current.getSelection(true);
-          quillRef.current.insertEmbed(range.index, 'video', url);
-        }
-      } catch (err) {
-        console.error('视频上传失败:', err);
-        const errorMessage = err instanceof Error ? err.message : '视频上传失败';
-        showToast(errorMessage, 'error');
-      }
-    };
-  };
-  
-  // 获取活动详情
-  const fetchCommunityDetail = async (activityId: string) => {
-    if (!activityId) {
-      console.error('获取活动详情失败: 缺少活动ID');
-      return;
-    }
-    
-    setIsLoadingDetail(true);
-    
-    try {
-      console.log(`开始获取活动详情，活动ID: ${activityId}`);
-      const res = await fetch(`/api/activity/community/${activityId}`);
-      
-      if (!res.ok) {
-        const errorText = await res.text();
-        console.error(`获取活动详情失败: HTTP ${res.status} ${res.statusText}`, errorText);
-        throw new Error(`获取活动详情失败: ${res.statusText}`);
-      }
-      
-      const data = await res.json();
-      console.log(`获取活动详情成功，原始数据:`, data);
-      
-      // 确保data是有效的对象
-      if (typeof data === 'object' && data !== null) {
-        // 提取有效的html和delta数据，确保数据格式正确
-        const newHtml = data.html || '';
-        const newDelta = data.delta || '';
-        
-        console.log(`处理活动详情数据: html=${newHtml ? '存在' : '不存在'}, delta=${newDelta ? '存在' : '不存在'}`);
-        
-        // 更新活动详情状态
-      setCommunityDetail({
-        html: newHtml,
-        delta: newDelta
-      });
-      setPreviewHtml(newHtml);
-      
-      // 保存初始内容到Ref，用于后续比较用户是否编辑了内容
-      initialContentRef.current = { html: newHtml, delta: newDelta };
-      console.log('活动详情状态已更新，初始内容已保存');
-      console.log('原始HTML内容:', newHtml);
-      console.log('初始内容已保存到Ref:', initialContentRef.current);
-      console.log('处理后的HTML内容:', DOMPurify.sanitize(newHtml, {
-        ALLOWED_TAGS: ['p', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'strong', 'em', 'u', 's', 'ul', 'ol', 'li', 'img', 'video', 'audio', 'a', 'blockquote', 'pre', 'code', 'span', 'div', 'br', 'hr', 'table', 'thead', 'tbody', 'tr', 'td', 'th', 'sup', 'sub', 'del', 'ins', 'mark', 'small', 'i', 'b', 'textarea', 'iframe', 'section', 'article', 'header', 'footer', 'nav', 'figure', 'figcaption', 'picture', 'source'],
-        ALLOWED_ATTR: ['href', 'src', 'alt', 'width', 'height', 'style', 'class', 'target', 'controls', 'autoplay', 'loop', 'muted', 'title', 'align', 'valign', 'colspan', 'rowspan', 'loading', 'decoding', 'sizes', 'srcset'],
-        FORBID_ATTR: ['onerror', 'onload', 'onclick', 'onmouseover', 'onmouseout', 'onkeydown', 'onkeyup', 'onkeypress', 'onfocus', 'onblur', 'onchange', 'oninput', 'onsubmit', 'onreset', 'onselect', 'onfocusin', 'onfocusout'],
-        ALLOW_DATA_ATTR: true,
-        KEEP_CONTENT: true,
-        ALLOW_UNKNOWN_PROTOCOLS: false
-      }));
-        
-        // 如果编辑器已初始化，确保内容正确更新
-        if (quillRef.current) {
-          console.log('编辑器已初始化，开始更新内容');
-          if (newDelta) {
-            try {
-              const parsedDelta = JSON.parse(newDelta);
-              if (Array.isArray(parsedDelta.ops)) {
-                quillRef.current.setContents(parsedDelta);
-                console.log('编辑器内容已更新为delta数据');
-              } else {
-                console.warn('delta格式无效，使用html内容更新');
-                quillRef.current.root.innerHTML = newHtml;
-              }
-            } catch (parseError) {
-              console.error('解析delta失败，使用html内容更新:', parseError);
-              quillRef.current.root.innerHTML = newHtml;
-            }
-          } else if (newHtml) {
-            console.log('delta不存在，使用html内容更新');
-            quillRef.current.root.innerHTML = newHtml;
-          } else {
-            console.log('html和delta都不存在，清空编辑器内容');
-            quillRef.current.setText('');
-          }
-        }
-      } else {
-        // 如果data不是有效的对象，使用默认值
-        console.error('获取活动详情失败: 无效的数据格式', data);
-        const defaultHtml = '';
-        const defaultDelta = '';
-        
-        // 更新活动详情状态为默认值
-        setCommunityDetail({
-          html: defaultHtml,
-          delta: defaultDelta
-        });
-        setPreviewHtml(defaultHtml);
-        
-        // 保存初始内容到Ref
-        initialContentRef.current = { html: defaultHtml, delta: defaultDelta };
-        console.log('使用默认值初始化活动详情，初始内容已保存到Ref');
-        
-        // 如果编辑器已初始化，清空内容
-        if (quillRef.current) {
-          console.log('编辑器已初始化，清空内容');
-          quillRef.current.setText('');
-        }
-      }
-    } catch (err) {
-      console.error('获取活动详情失败:', err);
-      
-      // 错误情况下，使用默认值
-      const defaultHtml = '';
-      const defaultDelta = '';
-      
-      // 更新活动详情状态为默认值
-      setCommunityDetail({
-        html: defaultHtml,
-        delta: defaultDelta
-      });
-      setPreviewHtml(defaultHtml);
-      
-      // 保存初始内容到Ref
-      initialContentRef.current = { html: defaultHtml, delta: defaultDelta };
-      
-      const errorMessage = err instanceof Error ? err.message : '获取活动详情失败';
-      showToast(errorMessage, 'error');
-      
-      // 如果编辑器已初始化，清空内容
-      if (quillRef.current) {
-        console.log('获取活动详情失败，编辑器已初始化，清空内容');
-        quillRef.current.setText('');
-      }
-    } finally {
-      setIsLoadingDetail(false);
-    }
-  };
-  
-  // 保存活动详情
-  const saveCommunityDetail = async () => {
-    if (!form.id) {
-      console.log('自动保存跳过: 没有活动ID');
-      // 清除定时器
-      if (saveTimerRef.current) {
-        clearInterval(saveTimerRef.current);
-        saveTimerRef.current = null;
-        setAutoSaveCountdown(0);
-      }
-      return;
-    }
-    
-    // 添加空内容检查，避免将空内容保存到数据库
-    // 确保只有有效的编辑器内容才会被保存
-    console.log('=== 自动保存空内容检查 ===');
-    console.log('保存的活动ID:', form.id);
-    
-    // 直接从Quill编辑器获取最新内容，避免依赖communityDetail状态
-    let currentHtml = communityDetail.html;
-    let currentDelta = communityDetail.delta;
-    
-    // 如果Quill编辑器实例存在，直接获取最新内容
-    if (quillRef.current) {
-      console.log('从Quill编辑器直接获取最新内容');
-      currentHtml = quillRef.current.root.innerHTML;
-      currentDelta = JSON.stringify(quillRef.current.getContents());
-    }
-    
-    console.log('当前HTML内容:', currentHtml);
-    console.log('当前Delta内容:', currentDelta);
-    
-    // 优化空值判断逻辑：只要HTML或Delta中有一个有内容，就认为有实际内容
-    
-    // 检查HTML内容是否为空
-    const isHtmlEmpty = !currentHtml || currentHtml.trim() === '' || currentHtml.trim() === '<p><br></p>' || currentHtml.trim() === '<br>' || currentHtml.trim() === '<p></p>';
-    console.log('HTML空检查结果:', isHtmlEmpty);
-    
-    // 检查Delta内容是否为空
-    // 特别处理Delta为空字符串的情况
-    const isDeltaEmpty = !currentDelta || currentDelta.trim() === '' || currentDelta.trim() === '{}' || currentDelta.trim() === '{"ops":[]}' || currentDelta.trim() === '{"ops":[{"insert":"\n"}]}';
-    console.log('Delta空检查结果:', isDeltaEmpty);
-    
-    // 只有当HTML和Delta都为空时，才跳过保存
-    if (isHtmlEmpty && isDeltaEmpty) {
-      console.warn('自动保存跳过: 活动详情为空');
-      // 保存失败（空内容），清除定时器，等待下一次内容变更
-      if (saveTimerRef.current) {
-        clearInterval(saveTimerRef.current);
-        saveTimerRef.current = null;
-      }
-      // 重置倒计时显示
-      setAutoSaveCountdown(0);
-      return;
-    }
-    
-    // 有实际内容，继续保存
-    console.log('=== 检测到活动详情有内容，准备保存 ===');
-    console.log('HTML有内容:', !isHtmlEmpty);
-    console.log('Delta有内容:', !isDeltaEmpty);
-    
-    try {
-      setIsSavingDetail(true);
-      console.log('开始自动保存活动详情，活动ID:', form.id);
-      
-      // 更新communityDetail状态，确保状态同步
-      setCommunityDetail(prev => ({
-        ...prev,
-        html: currentHtml,
-        delta: currentDelta
-      }));
-      
-      const res = await fetch('/api/activity/community', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          activite_id: form.id,
-          html: currentHtml,
-          delta: currentDelta
-        })
-      });
-      
-      if (!res.ok) {
-        const errorText = await res.text();
-        throw new Error(`保存活动详情失败: ${res.statusText} - ${errorText}`);
-      }
-      
-      // 更新最后保存时间
-      const now = new Date();
-      const timeString = now.toLocaleTimeString('zh-CN', {
-        hour: '2-digit',
-        minute: '2-digit',
-        second: '2-digit'
-      });
-      setLastSaved(timeString);
-      console.log('活动详情保存成功，活动ID:', form.id);
-      
-      // 保存成功后，更新初始内容Ref为当前内容，避免重复触发自动保存
-      initialContentRef.current = { html: currentHtml, delta: currentDelta };
-      console.log('保存成功，更新初始内容Ref为当前内容');
-      
-      // 保存成功，清除当前定时器，等待下一次内容变更
-      if (saveTimerRef.current) {
-        clearInterval(saveTimerRef.current);
-        saveTimerRef.current = null;
-        console.log('自动保存成功，清除定时器，等待下一次内容变更');
-      }
-      // 重置倒计时显示
-      setAutoSaveCountdown(0);
-    } catch (err) {
-      console.error('保存活动详情失败:', err);
-      const errorMessage = err instanceof Error ? err.message : '保存活动详情失败';
-      showToast(errorMessage, 'error');
-      
-      // 保存失败，清除定时器，等待下一次内容变更
-      if (saveTimerRef.current) {
-        clearInterval(saveTimerRef.current);
-        saveTimerRef.current = null;
-        console.log('自动保存失败，清除定时器，等待下一次内容变更');
-      }
-      // 重置倒计时显示
-      setAutoSaveCountdown(0);
-    } finally {
-      setIsSavingDetail(false);
-    }
-  };
-  
-  // 重置自动保存定时器
-  const resetAutoSaveTimer = () => {
-    console.log('重置自动保存定时器...');
-    
-    // 清除之前的所有定时器
-    if (saveTimerRef.current) {
-      console.log('清除之前的定时器:', saveTimerRef.current);
-      clearInterval(saveTimerRef.current);
-      saveTimerRef.current = null;
-    }
-    
-    // 重置倒计时为60秒
-    setAutoSaveCountdown(60);
-    console.log('设置自动保存倒计时为60秒');
-    
-    // 启动倒计时，60秒后自动保存
-    const countdownInterval = setInterval(() => {
-      setAutoSaveCountdown(prev => {
-        console.log('自动保存倒计时:', prev, '秒');
-        if (prev <= 1) {
-          // 倒计时结束，清除定时器并保存
-          console.log('自动保存倒计时结束，触发保存...');
-          clearInterval(countdownInterval);
-          saveTimerRef.current = null;
-          // 调用保存函数
-          saveCommunityDetail();
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-    
-    // 保存定时器引用
-    saveTimerRef.current = countdownInterval;
-    console.log('自动保存定时器启动:', countdownInterval);
-  };
-  
-  // 编辑活动时的处理
   const handleEdit = (item: Activity) => {
-    console.log('切换活动，开始获取详情数据，活动ID:', item.id);
-    
-    // 切换活动时清除所有定时器，防止异常保存
-    if (saveTimerRef.current) {
-      console.log('切换活动，清除现有定时器');
-      clearInterval(saveTimerRef.current);
-      saveTimerRef.current = null;
-      setAutoSaveCountdown(0);
-    }
-    
-    // 重置初始内容Ref，确保新活动的初始内容正确
-    console.log('切换活动，重置初始内容Ref');
-    initialContentRef.current = null;
-    
-    // 设置新的活动数据
     setForm(item);
     setIsEditorVisible(true);
-    
-    // 获取新活动的详情，等待数据获取完成后再更新编辑器内容
-    fetchCommunityDetail(item.id!);
   };
-  
+
   // 点击添加按钮的处理
   const handleAddButtonClick = () => {
     // 切换至添加状态，重置form状态
@@ -1541,7 +482,7 @@ export function ActivityManager() {
 
       {/* 活动详情编辑 */}
       {isEditorVisible && form.id && (
-        <section className="glass-panel p-6 space-y-4 xl:col-start-2 xl:row-start-1">
+        <section key={form.id} className="glass-panel p-6 space-y-4 xl:col-start-2 xl:row-start-1">
               <div className="flex items-center justify-between pb-4 border-b border-white/5">
               <h2 className="text-lg font-bold text-white tracking-tight">活动详情编辑</h2>
               <div className="flex items-center gap-3">
@@ -1558,7 +499,7 @@ export function ActivityManager() {
                 <button
                   onClick={saveCommunityDetail}
                   className="btn-primary py-2 px-4 text-sm font-semibold disabled:opacity-60"
-                  disabled={isSavingDetail}
+                  disabled={isSavingDetail || isLoadingDetail}
                   title="手动保存活动详情"
                 >
                   {isSavingDetail ? (

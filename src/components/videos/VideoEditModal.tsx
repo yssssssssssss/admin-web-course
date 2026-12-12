@@ -1,6 +1,5 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useCallback, useMemo, useState, useEffect, useRef } from "react";
 import Image from 'next/image';
 
@@ -46,7 +45,13 @@ export interface VideoEditModalProps {
   onClose: () => void;
   chapter: ChapterData | null;
   courseInfo?: CourseInfo;
-  onSuccess?: (data: any) => void;
+  onSuccess?: (data: {
+    fileId: string;
+    title: string;
+    description: string;
+    coverImage: string;
+    playbackUrl: string;
+  } & ({ chapterId: string; error?: never } | { error: string; chapterId?: never })) => void;
 }
 
 export function VideoEditModal({
@@ -56,7 +61,6 @@ export function VideoEditModal({
   courseInfo,
   onSuccess
 }: VideoEditModalProps) {
-  const router = useRouter();
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [coverImage, setCoverImage] = useState("");
@@ -69,20 +73,14 @@ export function VideoEditModal({
   const [statusMessage, setStatusMessage] = useState("");
   const [validationError, setValidationError] = useState<string | null>(null);
   const [state, setState] = useState<UploadState>("idle");
-  const [videoUrlChanged, setVideoUrlChanged] = useState(false);
   
   // 添加文件输入框的引用，用于重置文件输入
   const videoFileInputRef = useRef<HTMLInputElement>(null);
   const coverFileInputRef = useRef<HTMLInputElement>(null);
   const modalRef = useRef<HTMLDivElement>(null);
-  const [sessionUser, setSessionUser] = useState<{userId: string} | null>(null);
   
-  // 使用传入的courseInfo或默认值
-  const currentCourseInfo = courseInfo || {
-    title: "",
-    description: "",
-    cover_image: ""
-  };
+  const courseId = courseInfo?.course_id;
+  const courseTitle = courseInfo?.title;
   const isRemoteCoverImage = /^https?:\/\//.test(coverImage);
 
   const disabled = useMemo(() => state !== "idle", [state]);
@@ -95,36 +93,10 @@ export function VideoEditModal({
       setCoverImage(chapter.cover_image_url || "");
       setPlaybackUrl(chapter.video_url || "");
       setVideoFile(null);
-      setVideoUrlChanged(false);
-      fetchSession();
+      setPreviewImageUrl('');
+      setVodFileId('');
     }
   }, [isOpen, chapter]);
-
-  const fetchSession = useCallback(async () => {
-    try {
-      console.log('开始获取用户会话信息');
-      const response = await fetch("/api/user/session");
-      
-      if (!response.ok) {
-        console.error(`获取用户会话失败，状态码: ${response.status}`);
-        setSessionUser(null);
-        return;
-      }
-      
-      const data = await response.json();
-      console.log('获取用户会话成功:', data);
-      
-      if (data.user && typeof data.user === 'object') {
-        setSessionUser({ userId: data.user.id || data.user.userId || 'unknown' });
-      } else {
-        console.warn('用户会话数据格式不正确:', data);
-        setSessionUser(null);
-      }
-    } catch (error) {
-      console.error("获取用户信息过程中出错:", error);
-      setSessionUser(null);
-    }
-  }, []);
 
   const uploadIdRef = useRef('');
   const fetchUploadSignature = useCallback(async () => {
@@ -399,17 +371,6 @@ export function VideoEditModal({
     }
   }, [chapter?.id]);
 
-  // 不再需要自动预览封面图片，移除预览功能
-  const handleCoverPreview = useCallback((file: File) => {
-    // 仅加载图片数据但不显示预览弹窗
-    const reader = new FileReader();
-    reader.onloadend = () => {
-      setPreviewImageUrl(reader.result as string);
-      // 移除自动显示预览弹窗
-    };
-    reader.readAsDataURL(file);
-  }, []);
-
   // 处理视频编辑和保存
   const handleSubmit = useCallback(async (e: React.FormEvent) => {
     e.preventDefault();
@@ -475,14 +436,15 @@ export function VideoEditModal({
           sessionContext
         });
         
-        const uploader = tcVod.upload({
+        const uploadOptions = {
           mediaFile: videoFile,
           mediaName: title || videoFile.name,
           // 所有格式使用转码任务流
           procedure: procedureParam, // 转码任务流模板，输出720p MP4
           SessionContext: sessionContext, // 用于回调匹配的唯一标识（首字母大写，尝试匹配腾讯云API参数名称）
           sessionContext: sessionContext, // 用于回调匹配的唯一标识（首字母小写，兼容旧版本SDK）
-        } as any);
+        };
+        const uploader = tcVod.upload(uploadOptions);
         
         console.log('视频编辑上传SDK调用参数:', {
           mediaFile: videoFile.name,
@@ -568,7 +530,7 @@ export function VideoEditModal({
       // 保存章节信息到数据库
       try {
         // 确保有课程ID
-        if (!currentCourseInfo.course_id) {
+        if (!courseId) {
           throw new Error("缺少课程ID，无法保存章节");
         }
         
@@ -584,7 +546,7 @@ export function VideoEditModal({
           description,
           cover_image_url: finalCoverImage,
           video_url: finalPlaybackUrl, // 使用最终确定的正式云点播URL
-          class_name: currentCourseInfo.title || '未命名课程',
+          class_name: courseTitle || '未命名课程',
           uploadId: uploadIdRef.current,
           transcoding_task_id: vodFileId || finalSessionContext, // 保存用于回调匹配的标识，确保不为空
           transcoding_status: videoFile ? 'PROCESSING' : chapter.transcoding_status || 'FINISH'
@@ -606,7 +568,7 @@ export function VideoEditModal({
         // 注意：当前组件不提供编辑chapters_category的功能，所以不需要处理这个字段的更新
         
         // 调用PUT接口更新章节其他信息
-        const response = await fetch(`/api/courses/${currentCourseInfo.course_id}/chapters/${chapter.id}`, {
+        const response = await fetch(`/api/courses/${courseId}/chapters/${chapter.id}`, {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(chapterData)
@@ -658,7 +620,7 @@ export function VideoEditModal({
       setValidationError(error instanceof Error ? error.message : "视频编辑失败，请重试");
       setState("idle");
     }
-  }, [title, description, coverImage, videoFile, fetchUploadSignature, refreshMediaInfo, currentCourseInfo.course_id, onSuccess, onClose, chapter, playbackUrl, vodFileId]);
+  }, [title, description, coverImage, videoFile, fetchUploadSignature, refreshMediaInfo, courseId, courseTitle, previewImageUrl, uploadCoverFile, onSuccess, onClose, chapter, playbackUrl, vodFileId]);
 
   // 处理点击外部关闭弹窗
   useEffect(() => {
@@ -851,7 +813,6 @@ export function VideoEditModal({
                       if (file) {
                         console.log('选择的视频文件:', file);
                         setVideoFile(file);
-                        setVideoUrlChanged(true);
                         
                         // 自动提取视频第一帧作为封面图片
                         extractVideoFirstFrame(file).then((imageDataUrl) => {

@@ -94,7 +94,9 @@ export const createCase = async (userId: string, payload: Omit<CaseRecord, "user
  */
 export const updateCase = async (id: string, userId: string, payload: Partial<CaseRecord>) => {
   const supabase = getSupabaseServiceClient();
-  const { user_id: _userId, target_user_id: _targetUserId, ...safePayload } = payload;
+  const safePayload = { ...payload };
+  delete safePayload.user_id;
+  delete safePayload.target_user_id;
   const { data, error } = await supabase
     .from(table)
     .update(safePayload)

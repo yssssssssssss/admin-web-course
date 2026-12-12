@@ -1,5 +1,7 @@
 "use client";
+import Image from 'next/image';
 import { useState, useEffect, useCallback, useRef } from 'react';
+import { errorMessage } from '@/lib/error-message';
 import { useFeedPages, parseStyleTagsFromValue, type Feed, type FeedsCategory } from './useFeedPages';
 import { ToastNotification } from '@/components/ToastNotification';
 import CustomSelect from '@/components/CustomSelect';
@@ -162,8 +164,8 @@ export default function FeedsPage() {
       }
       setToast({ message: '排序号已修复', type: 'success' });
       refresh(categoryId);
-    } catch (e: any) {
-      setToast({ message: `修复排序号失败: ${e?.message || '未知错误'}`, type: 'error' });
+    } catch (e) {
+      setToast({ message: `修复排序号失败: ${errorMessage(e)}`, type: 'error' });
     } finally {
       setIsFixingSortNumbers(false);
     }
@@ -214,8 +216,8 @@ export default function FeedsPage() {
       } else {
         setToast({ message: `添加失败: ${data.error}`, type: 'error' });
       }
-    } catch (error: any) {
-      setToast({ message: `添加失败: ${error.message}`, type: 'error' });
+    } catch (error) {
+      setToast({ message: `添加失败: ${errorMessage(error)}`, type: 'error' });
     }
   };
   
@@ -248,8 +250,8 @@ export default function FeedsPage() {
       } else {
         setToast({ message: `编辑失败: ${data.error}`, type: 'error' });
       }
-    } catch (error: any) {
-      setToast({ message: `编辑失败: ${error.message}`, type: 'error' });
+    } catch (error) {
+      setToast({ message: `编辑失败: ${errorMessage(error)}`, type: 'error' });
     }
   };
   
@@ -269,8 +271,8 @@ export default function FeedsPage() {
         } else {
           setToast({ message: `删除失败: ${data.error}`, type: 'error' });
         }
-      } catch (error: any) {
-        setToast({ message: `删除失败: ${error.message}`, type: 'error' });
+      } catch (error) {
+        setToast({ message: `删除失败: ${errorMessage(error)}`, type: 'error' });
       }
     }
   };
@@ -311,12 +313,12 @@ export default function FeedsPage() {
         ));
         setToast({ message: '状态更新成功', type: 'success' });
       }
-    } catch (error: any) {
+    } catch (error) {
       // 网络错误，恢复本地状态
       setCategories(prev => prev.map(cat => 
         cat.id === category.id ? { ...cat, scene_status: category.scene_status } : cat
       ));
-      setToast({ message: `状态更新失败: ${error.message}`, type: 'error' });
+      setToast({ message: `状态更新失败: ${errorMessage(error)}`, type: 'error' });
     }
   };
   
@@ -551,8 +553,8 @@ export default function FeedsPage() {
       } else {
         throw new Error(data.error || '编辑失败');
       }
-    } catch (error: any) {
-      setToast({ message: `编辑失败: ${error.message}`, type: 'error' });
+    } catch (error) {
+      setToast({ message: `编辑失败: ${errorMessage(error)}`, type: 'error' });
     }
   };
   
@@ -581,8 +583,8 @@ export default function FeedsPage() {
       } else {
         throw new Error(data.error || '状态更新失败');
       }
-    } catch (error: any) {
-      setToast({ message: `状态更新失败: ${error.message}`, type: 'error' });
+    } catch (error) {
+      setToast({ message: `状态更新失败: ${errorMessage(error)}`, type: 'error' });
     }
   };
   
@@ -602,8 +604,8 @@ export default function FeedsPage() {
       } else {
         throw new Error(data.error || '删除失败');
       }
-    } catch (error: any) {
-      setToast({ message: `删除失败: ${error.message}`, type: 'error' });
+    } catch (error) {
+      setToast({ message: `删除失败: ${errorMessage(error)}`, type: 'error' });
     }
     }
   };
@@ -630,8 +632,8 @@ export default function FeedsPage() {
       } else {
         throw new Error(data.error || '场景分类更新失败');
       }
-    } catch (error: any) {
-      setToast({ message: `场景分类更新失败: ${error.message}`, type: 'error' });
+    } catch (error) {
+      setToast({ message: `场景分类更新失败: ${errorMessage(error)}`, type: 'error' });
     }
   };
   
@@ -675,8 +677,8 @@ export default function FeedsPage() {
       } else {
         throw new Error(data.error || '更新人物风格失败');
       }
-    } catch (error: any) {
-      setToast({ message: `更新人物风格失败: ${error.message}`, type: 'error' });
+    } catch (error) {
+      setToast({ message: `更新人物风格失败: ${errorMessage(error)}`, type: 'error' });
       // 恢复之前的状态
       refresh(feed.category_id);
     }
@@ -741,8 +743,8 @@ export default function FeedsPage() {
       setCurrentFeedForPrompt(data.data as Feed);
       setToast({ message: '保存成功', type: 'success' });
       setShowPromptModal(false);
-    } catch (error: any) {
-      setToast({ message: `保存失败: ${error.message}`, type: 'error' });
+    } catch (error) {
+      setToast({ message: `保存失败: ${errorMessage(error)}`, type: 'error' });
     }
   };
 
@@ -778,8 +780,8 @@ export default function FeedsPage() {
       setSeasonDraft(Array.isArray(updated.suitable_seasons) ? updated.suitable_seasons.filter(Boolean) : []);
       if (pages[updated.category_id]?.view === 'recent') refresh(updated.category_id);
       setToast({ message: '分析完成', type: 'success' });
-    } catch (error: any) {
-      setToast({ message: `分析失败: ${error.message}`, type: 'error' });
+    } catch (error) {
+      setToast({ message: `分析失败: ${errorMessage(error)}`, type: 'error' });
     } finally {
       setIsAnalyzing(false);
     }
@@ -850,9 +852,9 @@ export default function FeedsPage() {
             [updated.id]: parseStyleTagsFromValue(updated.character_style),
           }));
           setBatchSuccess((v) => v + 1);
-        } catch (e: any) {
+        } catch (e) {
           if (run !== batchRun.current) return;
-          const message = e?.message ? String(e.message) : '未知错误';
+          const message = errorMessage(e);
           setBatchFailed((prev) => [...prev, { id, error: message }]);
         } finally {
           if (run === batchRun.current) {
@@ -1980,11 +1982,15 @@ export default function FeedsPage() {
             </button>
             
             {/* 预览图片 */}
-            <img 
+            <Image
               src={previewImageUrl}
+              unoptimized
+              loading="eager"
+              width={896}
+              height={896}
               fetchPriority="high"
               alt="预览图" 
-              className="max-w-full max-h-[90vh] object-contain rounded-lg shadow-2xl"
+              className="h-auto w-auto max-w-full max-h-[90vh] object-contain rounded-lg shadow-2xl"
             />
           </div>
         </div>

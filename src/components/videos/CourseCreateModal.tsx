@@ -53,10 +53,10 @@ export const CourseCreateModal: React.FC<CourseCreateModalProps> = ({
       setFormData({
         title: courseData.title,
         description: courseData.description,
-        cover_image: courseData.cover_image_url || (courseData as any).cover_image // 更新封面图片URL到formData
+        cover_image: courseData.cover_image_url || courseData.cover_image // 更新封面图片URL到formData
       });
       // 确保在编辑模式下设置正确的封面预览，无论isOpen如何变化
-      const currentCover = courseData.cover_image_url || (courseData as any).cover_image;
+      const currentCover = courseData.cover_image_url || courseData.cover_image;
       if (currentCover) {
         setCoverPreview(currentCover);
       } else {
@@ -66,7 +66,6 @@ export const CourseCreateModal: React.FC<CourseCreateModalProps> = ({
   }, [isEditMode, courseData]);
 
   // 上传相关状态
-  const [coverFile, setCoverFile] = useState<File | null>(null);
   const [coverPreview, setCoverPreview] = useState<string | null>(null);
   const [coverUploading, setCoverUploading] = useState(false);
   const [coverUploadProgress, setCoverUploadProgress] = useState(0);
@@ -125,7 +124,6 @@ export const CourseCreateModal: React.FC<CourseCreateModalProps> = ({
         title: '',
         description: '',
       });
-      setCoverFile(null);
       setCoverPreview(null);
       setErrors({});
       setMessage('');
@@ -173,7 +171,6 @@ export const CourseCreateModal: React.FC<CourseCreateModalProps> = ({
       const reader = new FileReader();
       reader.onload = (event) => {
         if (event.target?.result) {
-          setCoverFile(file);
           setCoverPreview(event.target.result as string);
           setMessage('');
         }
@@ -183,7 +180,6 @@ export const CourseCreateModal: React.FC<CourseCreateModalProps> = ({
       console.error('创建预览失败:', error);
       // 如果FileReader失败，回退到使用ObjectURL
       const previewUrl = URL.createObjectURL(file);
-      setCoverFile(file);
       setCoverPreview(previewUrl);
       setMessage('');
     }
@@ -247,7 +243,6 @@ export const CourseCreateModal: React.FC<CourseCreateModalProps> = ({
     } catch (error) {
       console.error('上传封面失败:', error);
       setMessage(error instanceof Error ? error.message : '封面上传失败，请重试');
-      setCoverFile(null);
       setCoverPreview(null);
     } finally {
       setCoverUploading(false);
@@ -257,7 +252,6 @@ export const CourseCreateModal: React.FC<CourseCreateModalProps> = ({
 
   // 移除封面图片
   const handleRemoveCover = () => {
-    setCoverFile(null);
     setCoverPreview(null);
     setFormData(prev => ({
       ...prev,
@@ -304,7 +298,7 @@ export const CourseCreateModal: React.FC<CourseCreateModalProps> = ({
     try {
       let data;
       if (isEditMode && courseData) {
-        const editId = courseData.id || (courseData as any).course_id;
+        const editId = courseData.id || courseData.course_id;
         if (!editId) throw new Error('找不到课程 ID，无法更新');
 
         const res = await fetch(`/api/videos/${editId}`, {

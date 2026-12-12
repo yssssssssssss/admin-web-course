@@ -5,14 +5,14 @@ import { getSupabaseServiceClient } from '@/lib/supabase';
 
 export async function POST(request: NextRequest) {
   try {
-    let requestBody: any;
+    let requestBody: { activite_id?: unknown; html?: unknown; delta?: unknown } | null;
     try {
       requestBody = await request.json();
     } catch {
       return NextResponse.json({ error: '请求格式错误' }, { status: 400 });
     }
 
-    const { activite_id, html, delta } = requestBody;
+    const { activite_id, html, delta } = requestBody ?? {};
     if (!activite_id || typeof activite_id !== 'string') {
       return NextResponse.json({ error: '无效的活动ID' }, { status: 400 });
     }

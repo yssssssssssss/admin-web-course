@@ -54,7 +54,7 @@ export async function POST(request: NextRequest) {
     // 创建COS客户端并上传文件
     console.log('开始上传文件到COS...');
     const cos = getCosClient();
-    const result = await new Promise<any>((resolve, reject) => {
+    await new Promise<void>((resolve, reject) => {
       cos.putObject(
         {
           Bucket: bucket,
@@ -71,7 +71,7 @@ export async function POST(request: NextRequest) {
             reject(err);
           } else {
             console.log('COS上传成功:', data);
-            resolve(data);
+            resolve();
           }
         }
       );

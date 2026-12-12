@@ -52,7 +52,7 @@ export async function GET(request: NextRequest) {
     });
     
     // Call DescribeMediaInfos
-    const payload: any = {
+    const payload: Parameters<typeof client.DescribeMediaInfos>[0] = {
       FileIds: fileIds,
     };
     

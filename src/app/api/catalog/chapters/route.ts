@@ -72,7 +72,7 @@ export async function PUT(request: Request) {
   if (access.error) return access.error
   const supabase = getSupabaseServiceClient()
   // 构建更新数据，只包含提供的字段
-  const updateData: any = {}
+  const updateData: { title?: string; chapter_number?: number | null; category_id?: string | null } = {}
   if (body.title !== undefined) updateData.title = body.title
   if (body.orderIndex !== undefined) updateData.chapter_number = body.orderIndex
   if (body.category_id !== undefined) updateData.category_id = body.category_id

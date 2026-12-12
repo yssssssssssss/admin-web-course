@@ -20,7 +20,7 @@ export async function analyzeImageToStrictJson({
   prompt: string;
   model: string;
   timeoutMs?: number;
-}): Promise<{ provider: string; parsed: any; raw: any; modelUsed: string }> {
+}): Promise<{ provider: string; parsed: unknown; raw: unknown; modelUsed: string }> {
   const provider = normalizeProvider(process.env.IMAGE_ANALYZE_PROVIDER || "gemini");
 
   if (provider === "jdcloud" || provider === "jd-cloud") {

@@ -1,4 +1,4 @@
-import { parseStrictJsonFromTexts } from "@/lib/strict_json";
+import { isJsonObject, parseJsonResponse, parseStrictJsonFromTexts } from "@/lib/strict_json";
 
 const clean = (value: unknown) => {
   if (typeof value === "string") return value.trim();
@@ -8,22 +8,14 @@ const clean = (value: unknown) => {
 
 const normalizeBaseUrl = (baseUrl: string) => clean(baseUrl).replace(/\/+$/, "");
 
-const parseJsonResponse = async (resp: Response) => {
-  const text = await resp.text();
-  if (!text) return null;
-  try {
-    return JSON.parse(text);
-  } catch {
-    return text;
-  }
-};
-
-const extractTextsFromChatCompletions = (payload: any) => {
+const extractTextsFromChatCompletions = (payload: unknown) => {
   const out: string[] = [];
-  const choices = Array.isArray(payload?.choices) ? payload.choices : [];
+  if (!isJsonObject(payload) || !Array.isArray(payload.choices)) return out;
+  const choices: unknown[] = payload.choices;
   for (const choice of choices) {
-    const message = choice?.message;
-    const content = message?.content;
+    if (!isJsonObject(choice) || !isJsonObject(choice.message)) continue;
+    const message = choice.message;
+    const content = message.content;
     if (typeof content === "string") {
       const t = clean(content);
       if (t) out.push(t);
@@ -31,7 +23,7 @@ const extractTextsFromChatCompletions = (payload: any) => {
     }
     if (Array.isArray(content)) {
       for (const part of content) {
-        const t = clean(part?.text ?? part?.content ?? part);
+        const t = clean(isJsonObject(part) ? part.text ?? part.content ?? part : part);
         if (t) out.push(t);
       }
       continue;
@@ -91,10 +83,9 @@ const callJdcloudChatCompletions = async ({
 
     const data = await parseJsonResponse(resp);
     if (!resp.ok) {
-      const err: any = new Error(`JDCloud request failed: ${resp.status}`);
-      err.status = resp.status;
-      err.response = data;
-      throw err;
+      throw Object.assign(new Error(`JDCloud request failed: ${resp.status}`), {
+        status: resp.status, response: data,
+      });
     }
     return data;
   } finally {
@@ -112,7 +103,7 @@ export async function analyzeImageToStrictJsonViaJdcloud({
   prompt: string;
   model: string;
   timeoutMs?: number;
-}): Promise<{ provider: string; parsed: any; raw: any; modelUsed: string }> {
+}): Promise<{ provider: string; parsed: unknown; raw: unknown; modelUsed: string }> {
   const apiKey = clean(process.env.JD_CLOUD_API_KEY);
   const baseUrl = clean(process.env.JD_CLOUD_BASE_URL) || "http://ai-api.jdcloud.com";
   if (!apiKey) {

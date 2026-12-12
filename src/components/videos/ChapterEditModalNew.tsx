@@ -1,5 +1,6 @@
 "use client";
 
+import Image from 'next/image';
 import { describeVodUploadError } from '@/lib/vod-upload-error';
 import { extractVideoFirstFrame } from '@/lib/video-cover';
 import React, { useState, useRef, useEffect } from 'react';
@@ -431,7 +432,10 @@ const ChapterEditModal: React.FC<ChapterEditModalProps> = ({
                     </div>
                     <div className="aspect-video bg-slate-700 flex items-center justify-center p-4">
                       {formData.cover_image_url ? (
-                        <img
+                        <Image
+                          unoptimized
+                          width={640}
+                          height={360}
                           src={formData.cover_image_url}
                           alt="视频原封面"
                           className="w-full h-full object-cover rounded"
@@ -461,7 +465,10 @@ const ChapterEditModal: React.FC<ChapterEditModalProps> = ({
                         </div>
                       ) : newCoverUrl ? (
                         <div className="relative w-full h-full">
-                          <img
+                          <Image
+                            unoptimized
+                            width={640}
+                            height={360}
                             src={newCoverUrl}
                             alt="新视频封面预览"
                             className="w-full h-full object-cover rounded"

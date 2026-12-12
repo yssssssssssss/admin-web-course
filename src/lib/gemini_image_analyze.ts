@@ -1,4 +1,4 @@
-import { parseStrictJsonFromTexts } from "@/lib/strict_json";
+import { isJsonObject, parseJsonResponse, parseStrictJsonFromTexts } from "@/lib/strict_json";
 
 type GeminiProvider = {
   name: string;
@@ -32,25 +32,18 @@ const stripDataUrlPrefix = (dataUrlOrBase64: string) => {
   return commaIndex >= 0 ? trimmed.slice(commaIndex + 1) : trimmed;
 };
 
-const parseJsonResponse = async (resp: Response) => {
-  const text = await resp.text();
-  if (!text) return null;
-  try {
-    return JSON.parse(text);
-  } catch {
-    return text;
-  }
-};
-
 // Extract candidate part texts from Gemini response payload.
-const extractTexts = (payload: any) => {
+const extractTexts = (payload: unknown) => {
   const out: string[] = [];
-  const candidates = Array.isArray(payload?.candidates) ? payload.candidates : [];
+  if (!isJsonObject(payload) || !Array.isArray(payload.candidates)) return out;
+  const candidates: unknown[] = payload.candidates;
   for (const candidate of candidates) {
-    const parts = candidate?.content?.parts;
+    if (!isJsonObject(candidate) || !isJsonObject(candidate.content)) continue;
+    const parts = candidate.content.parts;
     if (!Array.isArray(parts)) continue;
     for (const part of parts) {
-      const text = clean(part?.text);
+      if (!isJsonObject(part)) continue;
+      const text = clean(part.text);
       if (text) out.push(text);
     }
   }
@@ -68,7 +61,7 @@ const callGeminiGenerateContent = async ({
   baseUrl: string;
   key: string;
   model: string;
-  parts: any[];
+  parts: Array<{ text: string } | { inlineData: { mimeType: string; data: string } }>;
   generationConfig?: Record<string, unknown>;
   timeoutMs?: number;
 }) => {
@@ -92,10 +85,9 @@ const callGeminiGenerateContent = async ({
 
     const data = await parseJsonResponse(resp);
     if (!resp.ok) {
-      const err: any = new Error(`Gemini request failed: ${resp.status}`);
-      err.status = resp.status;
-      err.response = data;
-      throw err;
+      throw Object.assign(new Error(`Gemini request failed: ${resp.status}`), {
+        status: resp.status, response: data,
+      });
     }
     return data;
   } finally {
@@ -137,7 +129,7 @@ export async function analyzeImageToStrictJson({
   prompt: string;
   model?: string;
   timeoutMs?: number;
-}): Promise<{ provider: string; parsed: any; raw: any }> {
+}): Promise<{ provider: string; parsed: unknown; raw: unknown }> {
   const providers = buildProviders();
   const imageBase64 = stripDataUrlPrefix(imageDataUrlOrBase64);
 

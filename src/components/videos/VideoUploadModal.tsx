@@ -1,5 +1,6 @@
 "use client";
 
+import Image from 'next/image';
 import { describeVodUploadError } from "@/lib/vod-upload-error";
 import { extractVideoFirstFrame } from "@/lib/video-cover";
 import { useCallback, useMemo, useState, useEffect, useRef } from "react";
@@ -143,13 +144,7 @@ export function VideoUploadModal({
   const coverFileInputRef = useRef<HTMLInputElement>(null);
   const modalRef = useRef<HTMLDivElement>(null);
   
-  // 使用传入的courseInfo或默认值
-  const currentCourseInfo = courseInfo || {
-    title: "",
-    description: "",
-    cover_image: ""
-  };
-
+  const coverPreview = coverImage || previewImageUrl;
   const disabled = useMemo(() => state !== "idle", [state]);
   
   useEffect(() => {
@@ -161,7 +156,7 @@ export function VideoUploadModal({
     return () => controller.abort();
   }, [isOpen, videoFile, coverImage]);
 
-  const courseId = currentCourseInfo.course_id;
+  const courseId = courseInfo?.course_id;
   useEffect(() => {
     if (!isOpen || !courseId) return;
     const controller = new AbortController();
@@ -328,7 +323,7 @@ export function VideoUploadModal({
     submitting.current = true;
     let uploaded = uploadedVideo;
     try {
-      if (!currentCourseInfo.course_id) throw new Error("请先选择课程");
+      if (!courseId) throw new Error("请先选择课程");
       if (!uploaded && videoFile) {
         setState("uploading");
         setUploadProgress(0);
@@ -413,7 +408,7 @@ export function VideoUploadModal({
         ? 1 + Math.max(0, ...chapters.filter(item => item.category_id === selectedChapterCategory).map(item => item.chapter_number))
         : 0;
       setStatusMessage("正在保存章节信息…");
-      const response = await fetch(`/api/courses/${currentCourseInfo.course_id}/chapters`, {
+      const response = await fetch(`/api/courses/${courseId}/chapters`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -444,7 +439,7 @@ export function VideoUploadModal({
       submitting.current = false;
       setState("idle");
     }
-  }, [title, coverImage, videoFile, uploadedVideo, courseId, refreshMediaInfo, currentCourseInfo, onSuccess, previewImageUrl, uploadCoverFile, resetAndClose, chapterCategories, chapters, selectedChapterCategory]);
+  }, [title, coverImage, videoFile, uploadedVideo, courseId, refreshMediaInfo, onSuccess, previewImageUrl, uploadCoverFile, resetAndClose, chapterCategories, chapters, selectedChapterCategory]);
 
   // 处理点击外部关闭弹窗
   useEffect(() => {
@@ -593,10 +588,12 @@ export function VideoUploadModal({
                   }}
                 >
                   {/* 封面图片作为背景，铺满整个容器并置于底层 */}
-                  {(coverImage || previewImageUrl) && (
+                  {coverPreview && (
                     <div className="absolute inset-0 z-0">
-                      <img 
-                        src={coverImage || previewImageUrl || undefined}
+                      <Image
+                        src={coverPreview}
+                        unoptimized
+                        fill
                         alt="视频封面" 
                         className="w-full h-full object-cover" 
                         style={{ opacity: 0.6 }}

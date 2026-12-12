@@ -9,17 +9,28 @@ export const runtime = 'nodejs'
 
 const isBlank = (value?: string | null) => !value || !value.trim()
 
-const getMediaInfoSet = (mediaData: any) => {
-  const data = mediaData?.success ? mediaData.data : mediaData
-  return data?.MediaInfoSet || []
+type MediaResponse = Awaited<ReturnType<typeof describeVodMedia>>
+type MediaInfo = NonNullable<MediaResponse['MediaInfoSet']>[number]
+
+// Accept both the SDK result and the wrapper used by the media API.
+function getMediaInfoSet(response: MediaResponse | { success: true; data: MediaResponse }) {
+  const data = 'success' in response ? response.data : response
+  return data.MediaInfoSet ?? []
 }
 
-const getMediaTranscodeState = (info: any) => {
-  const transcodeTaskSet = info?.TranscodeInfo?.TranscodeTaskSet || []
-  const procedureTaskSet = info?.ProcedureInfo?.ProcedureTaskSet || []
-  const statuses = [...transcodeTaskSet, ...procedureTaskSet]
-    .map((task) => String(task?.Status || '').toUpperCase())
-    .filter(Boolean)
+// Some callbacks include task details not declared on the SDK's media response.
+function taskStatuses(group: unknown, key: string): string[] {
+  if (!group || typeof group !== 'object') return []
+  const tasks: unknown = Reflect.get(group, key)
+  if (!Array.isArray(tasks)) return []
+  return tasks.map(task => String(task?.Status || '').toUpperCase()).filter(Boolean)
+}
+
+const getMediaTranscodeState = (info: MediaInfo) => {
+  const statuses = [
+    ...taskStatuses(info.TranscodeInfo, 'TranscodeTaskSet'),
+    ...taskStatuses('ProcedureInfo' in info ? info.ProcedureInfo : null, 'ProcedureTaskSet'),
+  ]
 
   return {
     isComplete: hasTranscodedVideoOutput(info),

@@ -51,7 +51,7 @@ export async function POST(request: NextRequest) {
     const access = await courseAccess(record.course_id)
     if (access.error) return access.error
     // Commit upload
-    const payload: any = {
+    const payload: Parameters<typeof client.CommitUpload>[0] = {
       VodSessionKey: vodSessionKey,
     };
     

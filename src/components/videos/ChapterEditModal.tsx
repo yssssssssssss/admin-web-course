@@ -1,5 +1,6 @@
 "use client";
 
+import Image from 'next/image';
 import React, { useState, useRef } from 'react';
 // 临时定义 FullChapter 类型，避免模块缺失报错
 interface FullChapter {
@@ -50,7 +51,6 @@ const ChapterEditModal: React.FC<ChapterEditModalProps> = ({
   const [newCoverImageUrl, setNewCoverImageUrl] = useState<string | null>(null);
   const [newVideoUrl, setNewVideoUrl] = useState<string | null>(null);
   const [uploadProgress, setUploadProgress] = useState<number>(0);
-  const [vodFileId, setVodFileId] = useState<string>('');
   const [uploading, setUploading] = useState<boolean>(false);
   const [coverUploading, setCoverUploading] = useState(false);
   const [coverUrl, setCoverUrl] = useState<string | null>(null);
@@ -65,7 +65,6 @@ const ChapterEditModal: React.FC<ChapterEditModalProps> = ({
       setNewCoverImageUrl(null);
       setNewVideoUrl(null);
       setCoverUrl(null);
-      setVodFileId('');
     }
   }, [chapter]);
 
@@ -173,14 +172,15 @@ const ChapterEditModal: React.FC<ChapterEditModalProps> = ({
         sessionContext
       });
       
-      const uploader = tcVod.upload({
+      const uploadOptions = {
         mediaFile: file,
         mediaName: file.name,
         // 所有格式使用转码任务流
         procedure: procedureParam, // 转码任务流模板，输出720p MP4
         SessionContext: sessionContext, // 用于回调匹配的唯一标识（首字母大写，尝试匹配腾讯云API参数名称）
         sessionContext: sessionContext, // 用于回调匹配的唯一标识（首字母小写，兼容旧版本SDK）
-      } as any);
+      };
+      const uploader = tcVod.upload(uploadOptions);
       
       console.log('章节编辑视频上传SDK调用参数:', {
         mediaFile: file.name,
@@ -197,7 +197,6 @@ const ChapterEditModal: React.FC<ChapterEditModalProps> = ({
       
       // 步骤3: 等待上传完成，获取临时播放地址
       const result = await uploader.done();
-      setVodFileId(result.fileId);
       
       // 步骤4: 秒级返回可播放地址
       if (result.video?.url) {
@@ -430,7 +429,6 @@ const ChapterEditModal: React.FC<ChapterEditModalProps> = ({
       setNewCoverImageUrl(null);
       setNewVideoUrl(null);
       setCoverUrl(null);
-      setVodFileId('');
       
       // 关闭模态框并显示成功提示
       onClose();
@@ -448,7 +446,6 @@ const ChapterEditModal: React.FC<ChapterEditModalProps> = ({
     setNewCoverImageUrl(null);
     setNewVideoUrl(null);
     setCoverUrl(null);
-    setVodFileId('');
     onClose();
   };
   return (
@@ -486,7 +483,10 @@ const ChapterEditModal: React.FC<ChapterEditModalProps> = ({
                     </div>
                     <div className="aspect-video bg-slate-50 flex items-center justify-center p-4">
                       {selectedChapter.cover_image_url ? (
-                        <img 
+                        <Image
+                          unoptimized
+                          width={640}
+                          height={360}
                           src={selectedChapter.cover_image_url} 
                           alt="章节封面" 
                           className="w-full h-full object-cover rounded"
@@ -504,7 +504,10 @@ const ChapterEditModal: React.FC<ChapterEditModalProps> = ({
                     </div>
                     <div className="aspect-video flex flex-col items-center justify-center bg-slate-50 p-4">
                       {coverUrl ? (
-                        <img
+                        <Image
+                          unoptimized
+                          width={640}
+                          height={360}
                           src={coverUrl}
                           alt="新章节封面预览"
                           className="w-full h-full object-cover rounded"

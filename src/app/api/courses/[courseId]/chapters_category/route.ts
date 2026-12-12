@@ -94,7 +94,7 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ co
     const supabase = getSupabaseServiceClient()
 
     // 构建更新数据
-    const updateData: any = {};
+    const updateData: { chapters_category?: string; chapters_sort?: number } = {};
     if (chapters_category !== undefined) {
       updateData.chapters_category = chapters_category;
     }

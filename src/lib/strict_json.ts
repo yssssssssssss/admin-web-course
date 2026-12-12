@@ -1,3 +1,16 @@
+export const isJsonObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+export const parseJsonResponse = async (resp: Response): Promise<unknown> => {
+  const text = await resp.text();
+  if (!text) return null;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return text;
+  }
+};
+
 const clean = (value: unknown) => {
   if (typeof value === "string") return value.trim();
   if (value == null) return "";
@@ -57,7 +70,7 @@ const extractBalancedJsonObject = (text: string) => {
   return "";
 };
 
-const tryParseJson = (candidate: string) => {
+const tryParseJson = (candidate: string): unknown => {
   const normalized = clean(candidate);
   if (!normalized) return null;
   try {

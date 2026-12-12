@@ -140,9 +140,57 @@ export async function checkDashboardUI(page,base,course){
     const old=page.getByText('Version 2',{exact:true}).locator('..');
     await old.getByRole('button',{name:'删除'}).click();
     await page.getByText('Version 2',{exact:true}).waitFor({state:'detached'});
-    return {invalidInputsRejected:true,caseLastPage:true,caseDetail:true,grantSearch:true,batchGrant:true,revoke:true,
+    await checkActivityEditor(page,base);
+    return {activityEditor:true,invalidInputsRejected:true,caseLastPage:true,caseDetail:true,grantSearch:true,batchGrant:true,revoke:true,
       activityPicker:true,preview:true,apply:true,save:true,delete:true};
   }finally{
     page.off('dialog',dialogs);
+  }
+}
+
+async function checkActivityEditor(page,base) {
+  const endpoint=base+'/api/activity/community';
+  const calls=[];
+  const first=Promise.withResolvers();
+  const release=Promise.withResolvers();
+  const reads=async route=>{
+    const id=route.request().url().split('/').pop();
+    calls.push(id);
+    if(id.endsWith('01')){
+      first.resolve();
+      await release.promise;
+      return route.fulfill({json:{html:'<p>Previous</p>',delta:''}});
+    }
+    const delta=JSON.stringify({ops:[{insert:'Current\n'}]});
+    return route.fulfill({json:{html:'<p>Current</p>',delta}});
+  };
+  await page.route(endpoint+'/*',reads);
+  await page.route(endpoint,route=>route.fulfill({json:{success:true}}));
+  try{
+    await page.goto(base+'/community');
+    const pick=n=>page.getByRole('heading',{name:'A-'+n,exact:true}).click();
+    await pick(1);
+    await first.promise;
+    await pick(2);
+    const editor=page.locator('.ql-editor');
+    await editor.getByText('Current',{exact:true}).waitFor();
+    release.resolve();
+    await page.unroute(endpoint+'/*',reads);
+    await page.waitForLoadState('networkidle');
+    assert.equal(calls.length,2,'each selection loads its detail only once');
+    assert.equal(await page.locator('.ql-toolbar').count(),1);
+    assert.equal((await editor.innerText()).trim(),'Current');
+    await editor.fill('Edited');
+    const stored=page.waitForRequest(r=>r.url()===endpoint && r.method()==='POST');
+    await page.getByTitle('手动保存活动详情').click();
+    const payload=(await stored).postDataJSON();
+    assert.equal(payload.activite_id,calls[1]);
+    assert.match(payload.html,/Edited/);
+    assert.match(payload.delta,/Edited/);
+    await page.getByText(/上次保存/).waitFor();
+  }finally{
+    release.resolve();
+    await page.unroute(endpoint+'/*',reads);
+    await page.unroute(endpoint);
   }
 }

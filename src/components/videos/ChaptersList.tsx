@@ -1,7 +1,6 @@
 'use client';
 
 import { LazyImage } from "@/components/LazyImage";
-import { useState } from 'react';
 import { TranscodeStatusButton } from './TranscodeStatusButton';
 
 interface Chapter {

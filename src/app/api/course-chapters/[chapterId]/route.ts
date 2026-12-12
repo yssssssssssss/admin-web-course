@@ -48,7 +48,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ ch
     if (!data) return NextResponse.json({error: '章节分类无效'}, {status: 400})
   }
   // 只更新表中存在的字段
-  const updateData: any = {
+  const updateData: Record<string, string | number | null | undefined> = {
     title: body.title,
     description: body.description,
     cover_image_url: body.cover_image_url,
