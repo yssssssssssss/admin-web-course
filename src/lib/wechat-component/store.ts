@@ -66,7 +66,9 @@ export function getWechatComponentStateFile() {
 
 export async function readWechatComponentState(): Promise<WechatComponentState> {
   try {
-    const raw = await fs.readFile(stateFile, 'utf8');
+    // Created at runtime outside the bundle. Tracing the configurable path
+    // as a project glob includes local environments and unrelated documents.
+    const raw = await fs.readFile(/* turbopackIgnore: true */ stateFile, 'utf8');
     const parsed = JSON.parse(raw) as WechatComponentState;
     return {
       ...emptyState(),
