@@ -35,25 +35,23 @@ export async function GET(request: Request, { params }: { params: Promise<{ cour
     const access = await courseAccess(courseId)
     if (access.error) return access.error
     const supabase = getSupabaseServiceClient()
-    const { data: categoryData, error: categoryError } = await supabase
-      .from('chapters_category')
-      .select('*')
-      .eq('course_id', access.courseId)
-      .order('chapters_sort', { ascending: true });
+    // Only the canonical ID from the completed ownership check may reach either query.
+    const [{ data: categoryData, error: categoryError }, { data: chaptersData, error: chaptersError }] =
+      await Promise.all([
+        supabase.from('chapters_category').select('*')
+          .eq('course_id', access.courseId)
+          .order('chapters_sort', { ascending: true })
+          .abortSignal(request.signal),
+        supabase.from('course_chapters')
+          .select('id, title, category_id, chapter_number, description, created_at, cover_image_url, video_url, course_id, transcoding_status, transcoding_task_id, transcoding_error')
+          .eq('course_id', access.courseId)
+          .abortSignal(request.signal),
+      ]);
 
     if (categoryError) {
       console.error('查询章节分类失败:', categoryError);
       return NextResponse.json({ error: '查询章节分类失败' }, { status: 500 });
     }
-
-    // 验证通过后，查询指定课程的章节
-    const { data: chaptersData, error: chaptersError } = await supabase
-      .from('course_chapters')
-      .select(`
-        id, title, category_id, chapter_number, description, created_at, cover_image_url, video_url, course_id, transcoding_status, transcoding_task_id, transcoding_error
-      `)
-      .eq('course_id', access.courseId);
-    
     if (chaptersError) {
       console.error('查询章节失败:', chaptersError);
       return NextResponse.json({ error: '查询章节失败' }, { status: 500 });
@@ -85,7 +83,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ cour
     return NextResponse.json({
       chapters: sortedChapters || [],
       categories: categoryData || []
-    });
+    }, { headers: { 'Cache-Control': 'private, no-store' } });
   } catch (error) {
     console.error('服务器错误:', error);
     return NextResponse.json({ error: '服务器错误' }, { status: 500 });
