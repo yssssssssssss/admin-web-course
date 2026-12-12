@@ -1,5 +1,6 @@
 "use client";
 
+import { LazyImage } from "@/components/LazyImage";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import type { CaseRecord } from "@/lib/services/cases";
 import "quill/dist/quill.snow.css";
@@ -226,7 +227,8 @@ const CaseListItem = React.memo(({
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-full bg-gray-600 overflow-hidden flex-shrink-0">
             {item.user_avatar ? (
-              <img src={item.user_avatar} alt="" className="w-full h-full object-cover" />
+              <LazyImage src={item.user_avatar} alt="" width={40} height={40}
+                className="w-full h-full" errorPlaceholder={item.user_name?.charAt(0) || "?"} />
             ) : (
               <div className="w-full h-full flex items-center justify-center text-gray-400 text-sm">
                 {item.user_name?.charAt(0) || '?'}
@@ -561,7 +563,8 @@ const CaseDetailModal = ({
                 onClick={() => avatarInputRef.current?.click()}
               >
                 {form.user_avatar ? (
-                  <img src={form.user_avatar} alt="" className="w-full h-full object-cover" />
+                  <LazyImage src={form.user_avatar} alt="" width={64} height={64}
+                    className="w-full h-full" errorPlaceholder={form.user_name?.charAt(0) || "?"} />
                 ) : (
                   <div className="w-full h-full flex items-center justify-center text-gray-400 text-xl">
                     {form.user_name?.charAt(0) || '?'}
@@ -661,7 +664,8 @@ const CaseDetailModal = ({
                 }}
                 onDragEnd={handleImageDragEnd}
               >
-                <img src={img} alt="" className="w-full h-full object-cover" />
+                <LazyImage src={img} alt="" width={80} height={80}
+                  className="w-full h-full" />
                 <div className="absolute left-1 top-1 rounded bg-black/60 px-1 text-[10px] text-white cursor-grab active:cursor-grabbing">
                   ⋮⋮
                 </div>

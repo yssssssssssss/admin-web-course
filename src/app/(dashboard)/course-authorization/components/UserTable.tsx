@@ -1,3 +1,4 @@
+import { LazyImage } from "@/components/LazyImage";
 import React from 'react';
 
 // 定义授权信息类型
@@ -104,20 +105,8 @@ export const UserTable: React.FC<UserTableProps> = ({
               <div className="col-span-1">
                 <div className="flex items-center">
                   {user.avatar_url ? (
-                    <img 
-                      src={user.avatar_url} 
-                      alt={user.user_name} 
-                      className="w-8 h-8 rounded-full object-cover mr-2" 
-                      onError={(e) => {
-                        // 图片加载失败时显示占位符
-                        const target = e.target as HTMLImageElement;
-                        target.style.display = 'none';
-                        const placeholder = document.createElement('div');
-                        placeholder.className = 'w-8 h-8 rounded-full bg-white/10 flex items-center justify-center text-white/60 text-xs mr-2';
-                        placeholder.textContent = user.user_name.charAt(0);
-                        target.parentNode?.appendChild(placeholder);
-                      }}
-                    />
+                    <LazyImage src={user.avatar_url} alt={user.user_name} width={32} height={32}
+                      className="w-8 h-8 rounded-full mr-2" errorPlaceholder={user.user_name.charAt(0)} />
                   ) : (
                     <div className="w-8 h-8 rounded-full bg-white/10 flex items-center justify-center text-white/60 text-xs mr-2">
                       {user.user_name.charAt(0)}

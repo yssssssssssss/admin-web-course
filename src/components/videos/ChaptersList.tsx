@@ -1,5 +1,6 @@
 'use client';
 
+import { LazyImage } from "@/components/LazyImage";
 import { useState } from 'react';
 import { TranscodeStatusButton } from './TranscodeStatusButton';
 
@@ -73,20 +74,8 @@ export function ChaptersList({
           {/* 视频封面 */}
           <div className="hidden md:block col-span-1">
             {chapter.cover_image_url ? (
-              <img 
-                src={chapter.cover_image_url} 
-                alt={`${chapter.title} 封面`} 
-                className="w-16 h-10 object-cover rounded-md shadow-sm transition-transform duration-200 hover:scale-105"
-                onError={(e) => {
-                  // 图片加载失败时显示占位符
-                  const target = e.target as HTMLImageElement;
-                  target.style.display = 'none';
-                  const placeholder = document.createElement('div');
-                  placeholder.className = 'w-16 h-10 bg-slate-100 rounded-md flex items-center justify-center text-slate-400 text-xs';
-                  placeholder.textContent = '暂无封面';
-                  target.parentNode?.appendChild(placeholder);
-                }}
-              />
+              <LazyImage src={chapter.cover_image_url} alt={`${chapter.title} 封面`} width={64} height={40}
+                className="w-16 h-10 rounded-md shadow-sm transition-transform duration-200 hover:scale-105" errorPlaceholder="暂无封面" />
             ) : (
               <div className="w-16 h-10 bg-slate-100 rounded-md flex items-center justify-center text-slate-400 text-xs shadow-sm">
                 暂无封面

@@ -2,9 +2,9 @@
 
 import { Pager } from "@/components/dashboard/Pager";
 import { useDashboardPage } from "@/hooks/useDashboardPage";
-import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import type { ReactNode } from "react";
-import Image from "next/image";
+import { LazyImage } from "@/components/LazyImage";
 import type { HomeConfig, BrandItem, StudentItem, PhotoSlide, CuratorButton } from "@/types/home";
 import { defaultHomeConfig } from "@/types/home";
 
@@ -590,11 +590,6 @@ export function HomeConfigClient() {
     () => normalizeCurators(previewConfig.curators.buttons || []).filter((c) => c.enabled),
     [previewConfig.curators.buttons],
   );
-  const bgStyle = previewConfig.hero.backgroundImage
-    ? {
-      backgroundImage: `url(${previewConfig.hero.backgroundImage})`,
-    }
-    : {};
   const heroContentStyle = {
     opacity: "1",
   } as React.CSSProperties;
@@ -983,7 +978,7 @@ export function HomeConfigClient() {
                               <div className="h-9 w-9 rounded-full border border-white/10 bg-white/5 p-[2px] shrink-0">
                                 {item.user_avatar ? (
                                   <div className="relative h-full w-full overflow-hidden rounded-full">
-                                    <Image src={item.user_avatar} alt={item.user_name || "avatar"} fill className="object-cover" unoptimized />
+                                    <LazyImage src={item.user_avatar} alt={item.user_name || "avatar"} width={32} height={32} className="w-full h-full" />
                                   </div>
                                 ) : (
                                   <div className="h-full w-full rounded-full bg-white/10 flex items-center justify-center text-[10px] text-white/40">
@@ -1028,7 +1023,7 @@ export function HomeConfigClient() {
                           <div className="shrink-0 rounded-2xl bg-white/[0.04] p-4 text-center text-xs text-muted">
                             {stu.avatar ? (
                               <div className="relative h-16 w-16 overflow-hidden rounded-full">
-                                <Image src={stu.avatar} alt="avatar" fill className="object-cover" unoptimized />
+                                <LazyImage src={stu.avatar} alt="avatar" width={64} height={64} className="w-full h-full" />
                               </div>
                             ) : (
                               <div className="h-16 w-16 flex items-center justify-center">未上传</div>
@@ -1239,7 +1234,7 @@ export function HomeConfigClient() {
                         <div className={editorHintCardClassName}>
                           {slide.image ? (
                             <div className="relative h-32 w-full overflow-hidden rounded-lg">
-                              <Image src={slide.image} alt="slide" fill className="object-cover" unoptimized />
+                              <LazyImage src={slide.image} alt="slide" width={400} height={128} className="w-full h-full" />
                             </div>
                           ) : (
                             "未上传封面"
@@ -1641,10 +1636,12 @@ export function HomeConfigClient() {
                 <div className="h-[700px] overflow-y-auto">
                   {/* Hero */}
                   <div className="relative h-[520px]">
-                    <div
-                      className={`absolute inset-0 bg-cover bg-center ${!previewConfig.hero.backgroundImage ? "bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900" : ""}`}
-                      style={previewConfig.hero.backgroundImage ? bgStyle : {}}
-                    />
+                    {previewConfig.hero.backgroundImage ? (
+                      <LazyImage src={previewConfig.hero.backgroundImage} alt="" width={400} height={520}
+                        className="w-full h-full" />
+                    ) : (
+                      <div className="absolute inset-0 bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900" />
+                    )}
                     <div className="absolute inset-0 bg-linear-to-t from-black via-black/50 to-transparent" />
                     <div className="absolute left-5 right-5 bottom-16 space-y-4" style={heroContentStyle}>
                       <div className="flex items-center gap-2">
@@ -1706,17 +1703,17 @@ export function HomeConfigClient() {
                         {(students.length ? students : [{ name: "学员 A", remark: "备注" }, { name: "学员 B", remark: "备注" }, { name: "学员 C", remark: "备注" }]).map((stu, idx) => (
                           <div key={idx} className="flex items-start gap-3 rounded-xl border border-white/10 bg-white/5 p-3">
                             <div className="h-12 w-12 rounded-full border border-white/10 bg-white/5 p-[2px] shrink-0">
-                              {('avatar' in stu && (stu as any).avatar) ? (
+                              {('avatar' in stu && stu.avatar) ? (
                                 <div className="relative h-full w-full rounded-full overflow-hidden">
-                                  <Image src={(stu as any).avatar} alt={(stu as any).name || "avatar"} fill className="object-cover" unoptimized />
+                                  <LazyImage src={stu.avatar} alt={stu.name || "avatar"} width={48} height={48} className="w-full h-full" />
                                 </div>
                               ) : (
                                 <div className="h-full w-full rounded-full bg-white/10 flex items-center justify-center text-[10px] text-white/40">头像</div>
                               )}
                             </div>
                             <div className="flex-1 min-w-0">
-                              <p className="text-sm font-semibold text-white">{(stu as any).name || "学员"}</p>
-                              <p className="text-xs text-white/60 whitespace-pre-wrap mt-1">{(stu as any).remark || "内容"}</p>
+                              <p className="text-sm font-semibold text-white">{stu.name || "学员"}</p>
+                              <p className="text-xs text-white/60 whitespace-pre-wrap mt-1">{stu.remark || "内容"}</p>
                             </div>
                           </div>
                         ))}
@@ -1734,18 +1731,18 @@ export function HomeConfigClient() {
                           <div key={idx} className="overflow-hidden rounded-2xl border border-white/10 bg-white/5">
                             <div className="relative h-56">
                               {slide.image ? (
-                                <Image src={slide.image} alt={slide.title || "cover"} fill className="object-cover" unoptimized />
+                                <LazyImage src={slide.image} alt={slide.title || "cover"} width={400} height={224} className="w-full h-full" />
                               ) : (
                                 <div className="absolute inset-0 bg-gradient-to-br from-slate-800 to-slate-900" />
                               )}
                               <div className="absolute right-3 top-3 h-10 w-10 rounded-full bg-white/15" />
                             </div>
                             <div className="bg-[#0f1116] p-4 space-y-2">
-                              <p className="text-base font-semibold text-white">{slide.title || (('caption' in slide && (slide as any).caption) ? (slide as any).caption : "卡片标题")}</p>
+                              <p className="text-base font-semibold text-white">{slide.title || (('caption' in slide && slide.caption) ? slide.caption : "卡片标题")}</p>
                               <p className="text-sm text-white/60">{slide.description || "简介文案展示区域"}</p>
-                              {('buttonText' in slide && (slide as any).buttonText) && (
+                              {('buttonText' in slide && slide.buttonText) && (
                                 <button className="w-full rounded-xl bg-rose-500 px-4 py-2 text-xs font-semibold text-white">
-                                  {(slide as any).buttonText || "了解更多"}
+                                  {slide.buttonText || "了解更多"}
                                 </button>
                               )}
                             </div>

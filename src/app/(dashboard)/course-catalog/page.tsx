@@ -1,4 +1,5 @@
 "use client";
+import { LazyImage } from "@/components/LazyImage";
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import dynamic from 'next/dynamic';
@@ -1842,11 +1843,8 @@ export default function CourseCatalogPage() {
               <div className="flex items-center space-x-6">
                 {/* 课程封面 */}
                 {currentCourse?.cover_image ? (
-                  <img
-                    src={currentCourse.cover_image}
-                    alt={`${currentCourse.title} 封面`}
-                    className="w-40 h-24 object-cover rounded-md"
-                  />
+                  <LazyImage src={currentCourse.cover_image} alt={`${currentCourse.title} 封面`} width={160} height={96}
+                    className="w-40 h-24 rounded-md" priority errorPlaceholder="暂无封面" />
                 ) : (
                   <div className="w-40 h-24 bg-white/10 rounded-md flex items-center justify-center">
                     <span className="text-white/60 text-sm">暂无封面</span>
@@ -2192,20 +2190,8 @@ export default function CourseCatalogPage() {
                                 {/* 视频封面 */}
                                 <div className="hidden md:block col-span-1">
                                   {chapter.cover_image_url ? (
-                                    <img
-                                      src={chapter.cover_image_url}
-                                      alt={`${chapter.title} 封面`}
-                                      className="w-16 h-10 object-cover rounded-md shadow-sm transition-transform duration-200 hover:scale-105"
-                                      onError={(e) => {
-                                        // 图片加载失败时显示占位符
-                                        const target = e.target as HTMLImageElement;
-                                        target.style.display = 'none';
-                                        const placeholder = document.createElement('div');
-                                        placeholder.className = 'w-16 h-10 bg-white/10 rounded-md flex items-center justify-center text-white/60 text-xs';
-                                        placeholder.textContent = '暂无封面';
-                                        target.parentNode?.appendChild(placeholder);
-                                      }}
-                                    />
+                                    <LazyImage src={chapter.cover_image_url} alt={`${chapter.title} 封面`} width={64} height={40}
+                                      className="w-16 h-10 rounded-md shadow-sm transition-transform duration-200 hover:scale-105" errorPlaceholder="暂无封面" />
                                   ) : (
                                     <div className="w-16 h-10 bg-white/10 rounded-md flex items-center justify-center text-white/60 text-xs shadow-sm">
                                       暂无封面

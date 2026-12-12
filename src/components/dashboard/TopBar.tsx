@@ -1,5 +1,8 @@
 "use client";
 
+import { LazyImage } from "@/components/LazyImage";
+import Image from "next/image";
+
 interface TopBarProps {
   userName: string;
   userAvatar?: string;
@@ -21,11 +24,8 @@ export function TopBar({ userName, userAvatar }: TopBarProps) {
         {/* Left side - Logo/Brand */}
         <div className="flex items-center gap-3">
           <div className="flex items-center gap-2">
-            <img 
-              src="/KEWAY.png" 
-              alt="KEWAY Logo" 
-              className="h-14 w-auto object-contain"
-            />
+            <Image src="/KEWAY.png" alt="KEWAY Logo" width={411} height={225}
+              className="h-14 w-auto object-contain" unoptimized loading="eager" />
           </div>
         </div>
 
@@ -34,11 +34,8 @@ export function TopBar({ userName, userAvatar }: TopBarProps) {
           <div className="glass-card flex items-center gap-3 px-4 py-2 text-xs">
             <div className="flex items-center gap-2">
               {userAvatar ? (
-                <img 
-                  src={userAvatar} 
-                  alt={userName}
-                  className="h-6 w-6 rounded-full object-cover"
-                />
+                <LazyImage src={userAvatar} alt={userName} width={24} height={24}
+                  className="h-6 w-6 rounded-full" errorPlaceholder={userName[0]?.toUpperCase()} preload />
               ) : (
                 <div className="h-6 w-6 rounded-full bg-gradient-to-br from-primary to-primary-strong flex items-center justify-center">
                   <span className="text-[10px] font-bold text-white">

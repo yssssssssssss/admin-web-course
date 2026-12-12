@@ -56,6 +56,15 @@ export async function fixture(dir, db = new PGlite()) {
       await this.feeds(30);
       await db.exec("update feeds set img_url='/images/p10/feed-'||sort_number||'.jpg'");
     },
+    async imageDashboard() {
+      await this.dashboard(21);
+      await db.exec(`
+        alter table courses add column cover_image text;
+        update courses set cover_image='/images/p10/product-1.jpg';
+        update cases set user_avatar='/images/p10/avatar-1.jpg';
+        update users set avatar_url='/images/p10/avatar-2.jpg';
+      `);
+    },
     async feeds(n) {
       await seedFeeds(db,n);
       feeds = rows(n, i => ({id:uuid(i+100),category_id:category,sort_number:i,

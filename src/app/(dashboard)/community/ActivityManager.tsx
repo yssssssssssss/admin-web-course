@@ -6,10 +6,10 @@
  * 集成了Quill富文本编辑器，支持活动详情的编辑、自动保存和预览
  */
 
+import { LazyImage } from "@/components/LazyImage";
 import { Pager } from "@/components/dashboard/Pager";
 import { useDashboardPage } from "@/hooks/useDashboardPage";
 import { useEffect, useRef, useState } from "react";
-import Image from "next/image";
 import type { Activity } from "@/lib/services/community";
 import {
   Calendar,
@@ -1499,7 +1499,8 @@ export function ActivityManager() {
               )}
               {form.cover_url && (
                 <div className="group relative h-40 w-full overflow-hidden rounded-xl border border-white/10">
-                  <img src={form.cover_url} alt="活动封面" className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105" />
+                  <LazyImage src={form.cover_url} alt="活动封面" width={480} height={160}
+                    className="w-full h-full transition-transform duration-500 group-hover:scale-105" sizes="(max-width: 640px) 90vw, 480px" />
                   <div className="absolute inset-0 flex items-center justify-center bg-black/50 opacity-0 transition-opacity group-hover:opacity-100">
                     <button
                       onClick={openFilePicker}

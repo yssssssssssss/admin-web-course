@@ -1,4 +1,5 @@
 "use client";
+import { LazyImage } from "@/components/LazyImage";
 import { useState, useEffect } from 'react';
 import { useDashboardPage } from '@/hooks/useDashboardPage';
 import { Pager } from '@/components/dashboard/Pager';
@@ -134,11 +135,8 @@ export default function CourseAuthorizationPage() {
               <div className="flex items-center space-x-6">
                 {/* 课程封面 */}
                 {activeCourse?.cover_image ? (
-                  <img
-                    src={activeCourse.cover_image}
-                    alt={`${activeCourse.title} 封面`}
-                    className="w-40 h-24 object-cover rounded-md"
-                  />
+                  <LazyImage src={activeCourse.cover_image} alt={`${activeCourse.title} 封面`} width={160} height={96}
+                    className="w-40 h-24 rounded-md" priority errorPlaceholder="暂无封面" />
                 ) : (
                   <div className="w-40 h-24 bg-white/10 rounded-md flex items-center justify-center">
                     <span className="text-white/60 text-sm">暂无封面</span>

@@ -1,3 +1,4 @@
+import { LazyImage } from "@/components/LazyImage";
 import React, { useEffect, useState } from 'react';
 
 // 定义用户数据类型
@@ -200,20 +201,8 @@ export const CourseAuthorizationModal: React.FC<CourseAuthorizationModalProps> =
                     {/* 课程封面 */}
                     <div className="w-24 h-16 flex-shrink-0">
                       {currentCourse.cover_image ? (
-                        <img 
-                          src={currentCourse.cover_image} 
-                          alt={`${currentCourse.title} 封面`} 
-                          className="w-full h-full object-cover rounded-md shadow-sm"
-                          onError={(e) => {
-                            // 图片加载失败时显示占位符
-                            const target = e.target as HTMLImageElement;
-                            target.style.display = 'none';
-                            const placeholder = document.createElement('div');
-                            placeholder.className = 'w-full h-full bg-slate-800 rounded-md flex items-center justify-center text-slate-400 text-xs border border-slate-600';
-                            placeholder.textContent = '暂无封面';
-                            target.parentNode?.appendChild(placeholder);
-                          }}
-                        />
+                        <LazyImage src={currentCourse.cover_image} alt={`${currentCourse.title} 封面`} width={96} height={64}
+                          className="w-full h-full rounded-md shadow-sm" errorPlaceholder="暂无封面" />
                       ) : (
                         <div className="w-full h-full bg-slate-800 rounded-md flex items-center justify-center text-slate-400 text-xs border border-slate-600">
                           暂无封面

@@ -143,7 +143,7 @@ async function feed(page,base){
 
 async function landing(page,base){
   await page.goto(base+'/');
-  await page.waitForFunction(()=>window.imageMetrics.lcp>0 &&
+  await page.waitForFunction(()=>window.imageMetrics.heroLcp &&
     performance.getEntriesByType('resource').some(r=>r.name.includes('hero-1.jpg')));
   const initial=await snapshot(page);
   const avatar=page.getByAltText('小圆子',{exact:true});
@@ -158,6 +158,24 @@ async function landing(page,base){
   const products=await snapshot(page);
   assert(await visible(product));
   return {initial,students,products};
+}
+
+async function dashboardImages(page,base) {
+  await page.goto(base+'/course-authorization');
+  const cover=page.getByAltText('Fixture 封面');
+  await cover.waitFor();
+  const avatar=page.getByAltText('Student 21',{exact:true});
+  await avatar.waitFor();
+  const grants=await snapshot(page);
+  assert(await visible(cover) && await visible(avatar));
+  assert.equal(grants.originals,0,'cover and student avatar must request thumbnails');
+  await page.goto(base+'/cases');
+  const author=page.locator('tbody tr img').first();
+  await author.waitFor();
+  const cases=await snapshot(page);
+  assert(await visible(author));
+  assert.equal(cases.originals,0,'case authors use thumbnails');
+  return {grants,cases};
 }
 
 export async function measureImages({browser,db,base,token,samples,sources,baseline}){
@@ -192,5 +210,17 @@ export async function measureImages({browser,db,base,token,samples,sources,basel
       data.push(result);
     }finally{await context.close();}
   }
-  return {sources,first:data.shift(),samples:data};
+  const report={sources,first:data.shift(),samples:data};
+  if(!baseline){
+    await db.configure.imageDashboard();
+    const checks=await browser.newContext({viewport:{width:1366,height:768},deviceScaleFactor:2});
+    try{
+      await checks.addCookies([{name:'admin_jwt',value:token,url:base}]);
+      await checks.addInitScript(observe);
+      const page=await checks.newPage();
+      page.setDefaultTimeout(10000);
+      report.dashboard=await dashboardImages(page,base);
+    }finally{await checks.close();}
+  }
+  return report;
 }
