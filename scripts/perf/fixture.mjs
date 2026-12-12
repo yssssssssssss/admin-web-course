@@ -56,6 +56,11 @@ export async function fixture(dir, db = new PGlite()) {
       await this.feeds(30);
       await db.exec("update feeds set img_url='/images/p10/feed-'||sort_number||'.jpg'");
     },
+    async imageLinks(urls) {
+      await this.feeds(urls.length);
+      for(const [index,url] of urls.entries())
+        await db.query('update feeds set img_url=$1 where sort_number=$2',[url,index+1]);
+    },
     async imageDashboard() {
       await this.dashboard(21);
       await db.exec(`

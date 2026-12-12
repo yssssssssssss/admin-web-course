@@ -54,6 +54,16 @@ export async function createImages(release){
 function observe(){
   performance.setResourceTimingBufferSize(2000);
   const state=window.imageMetrics={helpers:0,lcp:0,cls:0};
+  let opened;
+  document.addEventListener('click',event=>{
+    if(event.target.closest('h1,h2,h3,h4,h5,h6')?.textContent.trim()==='Fixture') opened=performance.now();
+  },true);
+  document.addEventListener('load',event=>{
+    const img=event.target;
+    if(!opened || !(img instanceof HTMLImageElement) || !img.closest('[data-type=feed]')) return;
+    if(img.getBoundingClientRect().top>=innerHeight) return;
+    state.firstRowImageMs ??= Math.round(performance.now()-opened);
+  },true);
   const source=Object.getOwnPropertyDescriptor(HTMLImageElement.prototype,'src');
   const helpers=new WeakSet();
   window.Image=new Proxy(window.Image,{construct(target,args){
@@ -141,7 +151,7 @@ function qualityCheck(page,release) {
     assert.equal(actual.length,expected.length);
     let sum=0;
     for(let i=0;i<actual.length;i++) sum+=(actual[i]-expected[i])**2;
-    records[name]={display:[width,height],file:[info.width,info.height],format:info.format,bytes:bytes.length,
+    records[name]={display:[width,height],file:[info.width,info.height],format:response.headers()['content-type'],bytes:bytes.length,
       psnrDb:sum===0 ? 'identical' : Number((10*Math.log10(255*255*actual.length/sum)).toFixed(2))};
   };
   return {records,check};
@@ -217,6 +227,46 @@ async function dashboardImages(page,base,check) {
   return {grants,cases};
 }
 
+// Isolated checks only, outside timing. Intercept every external URL and
+// optimizer request so this test never connects to a bucket or CDN.
+async function checkFallbacks(page,base,db,release) {
+  const host='https://classroom-1312406422.cos.ap-guangzhou.myqcloud.com';
+  const normal=host+'/example.jpg';
+  const signed=host+'/signed.jpg?q-signature=fixture&expires=123';
+  const missing='https://example.invalid/unavailable.png';
+  const modified=host+'/small.png?imageMogr2/thumbnail/128x128';
+  const animated=host+'/original.gif';
+  await db.configure.imageLinks([normal,signed,missing,modified,animated]);
+  const originals=[],thumbs=[];
+  await page.setViewportSize({width:1366,height:1200});
+  await page.route('**/*',route=>{
+    const url=new URL(route.request().url());
+    if(url.origin===base && url.pathname==='/_next/image'){
+      thumbs.push(url.searchParams.get('url'));
+      return route.fulfill({status:404,body:''});
+    }
+    if(url.origin===base) return route.continue();
+    originals.push(url.href);
+    return url.href===missing ? route.fulfill({status:404,body:''})
+      : route.fulfill({path:join(release,'public',prefix,'avatar-1.jpg'),contentType:'image/jpeg'});
+  });
+  await page.goto(base+'/feeds');
+  await page.getByRole('heading',{name:'Fixture',exact:true}).click();
+  const items=page.locator('[data-type=feed]');
+  await items.nth(2).getByText('加载失败').waitFor();
+  await page.waitForFunction(()=>[...document.querySelectorAll('[data-type=feed] img')].filter(i=>i.naturalWidth).length===4);
+  assert.deepEqual(thumbs,[normal]);
+  assert.deepEqual(originals.sort(),[normal,signed,missing,modified,animated].sort());
+  assert.equal(await items.first().locator('img').getAttribute('src'),normal);
+  assert.equal(await items.nth(1).locator('img').getAttribute('src'),signed);
+  await items.nth(1).getByRole('button',{name:'F-2',exact:true}).press('Enter');
+  const preview=page.getByAltText('预览图');
+  await preview.waitFor();
+  assert.equal(await preview.getAttribute('src'),signed);
+  return {optimizerFallback:true,failedPlaceholder:true,signedUrlPreserved:true,transformPreserved:true,
+    animatedUrlPreserved:true,keyboardPreview:true};
+}
+
 export async function measureImages({browser,db,base,token,samples,sources,release,baseline}){
   await db.configure.images();
   const data=[];
@@ -265,6 +315,7 @@ export async function measureImages({browser,db,base,token,samples,sources,relea
       report.mobile=await landing(page,base,quality.check);
       report.quality2x=quality.records;
       console.error('2x pixel checks',quality.records);
+      report.fallbacks=await checkFallbacks(page,base,db,release);
       const noScript=await browser.newPage({javaScriptEnabled:false});
       try {
         await noScript.goto(base+'/');
