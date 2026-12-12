@@ -33,8 +33,9 @@ export async function GET(request: NextRequest) {
         // 1. 创建登录场景
         const sceneResult = await createLoginScene(config.scanLoginApiUrl, {
             meta: { miniAppId: appId, wechatAppId: config.appId },
-            allowLegacyFallback
+            allowLegacyFallback, signal: request.signal
         });
+        request.signal.throwIfAborted();
         if (!sceneResult.success) {
             return NextResponse.json(
                 { error: sceneResult.error || '创建登录场景失败' },
@@ -47,7 +48,8 @@ export async function GET(request: NextRequest) {
         const deadline = Date.now() + expiresIn * 1000;
 
         // 2. 生成小程序码
-        const qrCodeResult = await generateMiniProgramQRCodeVerbose(scene, config);
+        const qrCodeResult = await generateMiniProgramQRCodeVerbose(scene, config, request.signal);
+        request.signal.throwIfAborted();
         if (!qrCodeResult.success) {
             return NextResponse.json(
                 { error: qrCodeResult.error || '生成小程序码失败' },
@@ -69,6 +71,9 @@ export async function GET(request: NextRequest) {
             appId: config.appId    // 返回小程序 APPID
         }, { headers: { 'Cache-Control': 'private, no-store' } });
     } catch (error) {
+        if (request.signal.aborted) {
+            return NextResponse.json({ error: '扫码登录请求已取消' }, { status: 408 });
+        }
         console.error('生成二维码失败:', error);
         return NextResponse.json(
             { error: '生成二维码失败' },

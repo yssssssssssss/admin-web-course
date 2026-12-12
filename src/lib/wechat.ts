@@ -1,5 +1,10 @@
 // 微信小程序码登录工具函数
-import { MiniAppConfig } from './miniapp-config';
+import type { MiniAppConfig } from './miniapp-config';
+
+function requestSignal(caller?: AbortSignal) {
+  const limit = AbortSignal.timeout(10000);
+  return caller ? AbortSignal.any([caller, limit]) : limit;
+}
 
 function isObjectRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
@@ -46,7 +51,8 @@ async function requestToken(config: MiniAppConfig): Promise<AccessToken> {
   });
   const start = Date.now();
   const response = await fetch(`https://api.weixin.qq.com/cgi-bin/token?${query}`, {
-    cache: 'no-store', signal: AbortSignal.timeout(10000),
+    // The refresh belongs to every waiter, not to the first browser request.
+    cache: 'no-store', signal: requestSignal(),
   });
   const data = await response.json();
   if (!response.ok || !isObjectRecord(data) || Number(data.errcode ?? 0) !== 0 ||
@@ -77,7 +83,8 @@ function getToken(config: MiniAppConfig): Promise<AccessToken> {
 // 生成小程序码（带详细错误信息）
 export async function generateMiniProgramQRCodeVerbose(
   scene: string,
-  config: MiniAppConfig
+  config: MiniAppConfig,
+  signal?: AbortSignal
 ): Promise<{ success: boolean; buffer?: Buffer; error?: string }> {
   if (!isWeChatConfigured(config)) {
     return { success: false, error: '微信小程序配置不完整' };
@@ -90,10 +97,12 @@ export async function generateMiniProgramQRCodeVerbose(
 
     const body = JSON.stringify({ scene, page, check_path: checkPath, env_version: envVersion, width: 280 });
     for (let attempt = 0; ; attempt++) {
+      signal?.throwIfAborted();
       const token = await getToken(config);
+      signal?.throwIfAborted();
       const qrCodeUrl = `https://api.weixin.qq.com/wxa/getwxacodeunlimit?access_token=${encodeURIComponent(token.value)}`;
       const response = await fetch(qrCodeUrl, {
-        method: 'POST', cache: 'no-store', signal: AbortSignal.timeout(10000),
+        method: 'POST', cache: 'no-store', signal: requestSignal(signal),
         headers: { 'Content-Type': 'application/json' }, body,
       });
       if (response.ok && response.headers.get('content-type')?.startsWith('image/')) {
@@ -133,9 +142,10 @@ interface ScanLoginRequestMeta {
   wechatAppId?: string;
 }
 
-interface CreateLoginSceneOptions {
+interface ScanRequestOptions {
   meta?: ScanLoginRequestMeta;
   allowLegacyFallback?: boolean;
+  signal?: AbortSignal;
 }
 
 interface CreateLoginSceneResult {
@@ -151,7 +161,7 @@ interface CreateLoginSceneError {
 
 export async function createLoginScene(
   apiUrl: string,
-  options?: CreateLoginSceneOptions
+  options?: ScanRequestOptions
 ): Promise<CreateLoginSceneResult | CreateLoginSceneError> {
   const { meta, allowLegacyFallback = true } = options ?? {};
 
@@ -161,7 +171,7 @@ export async function createLoginScene(
     ): Promise<{ ok: true; scene: string; expiresIn: number } | { ok: false; message: string }> => {
       const res = await fetch(`${apiUrl}/api/scan-login/create`, {
         method: 'POST',
-        signal: AbortSignal.timeout(10000),
+        signal: requestSignal(options?.signal),
         headers: { 'Content-Type': 'application/json' },
         body: requestMeta ? JSON.stringify(requestMeta) : undefined
       });
@@ -193,6 +203,7 @@ export async function createLoginScene(
     if (first.ok) return { success: true, scene: first.scene, expiresIn: first.expiresIn };
     return { success: false, error: first.message };
   } catch (error) {
+    if (options?.signal?.aborted) return { success: false, error: '扫码登录请求已取消' };
     console.error('创建登录场景失败:', error);
     return { success: false, error: error instanceof Error && error.name === 'TimeoutError'
       ? '创建登录场景超时，请稍后重试'
@@ -217,7 +228,7 @@ export interface ScanLoginStatus {
 export async function checkLoginStatus(
   scene: string,
   apiUrl: string,
-  options?: { meta?: ScanLoginRequestMeta; allowLegacyFallback?: boolean }
+  options?: ScanRequestOptions
 ): Promise<ScanLoginStatus> {
   const { meta, allowLegacyFallback = true } = options ?? {};
 
@@ -230,7 +241,7 @@ export async function checkLoginStatus(
       if (requestMeta?.wechatAppId) query.set('wechatAppId', requestMeta.wechatAppId);
 
       const res = await fetch(`${apiUrl}/api/scan-login/status?${query.toString()}`, {
-        cache: 'no-store', signal: AbortSignal.timeout(10000),
+        cache: 'no-store', signal: requestSignal(options?.signal),
       });
       const raw = await parseJsonIfPossible(res);
       const data = isObjectRecord(raw) ? raw : null;
@@ -273,6 +284,7 @@ export async function checkLoginStatus(
 
     return { status: 'pending', message: failureMessage };
   } catch (error) {
+    if (options?.signal?.aborted) return { status: 'pending' };
     console.error('查询登录状态失败:', error);
     return { status: 'pending', message: '网络错误' };
   }

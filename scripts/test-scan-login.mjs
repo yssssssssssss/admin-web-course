@@ -42,8 +42,8 @@ function login({token, image, expiresIn = 300} = {}) {
   const {GET} = load('app/api/auth/wechat/qrcode/route.ts', {
     '@/lib/wechat': wechat, '@/lib/miniapp-config': config,
   }, env, globals);
-  const qr = async (app = 'app1') => {
-    const response = await GET(new NextRequest('https://admin.invalid/api/auth/wechat/qrcode?appId=' + app));
+  const qr = async (app = 'app1', signal) => {
+    const response = await GET(new NextRequest('https://admin.invalid/api/auth/wechat/qrcode?appId=' + app, {signal}));
     return {status: response.status, data: await response.json(), cache: response.headers.get('cache-control')};
   };
   return {qr, tokens, codes, scenes, advance(ms) {now += ms;}};
@@ -173,4 +173,24 @@ test('expired status over HTTP 410 is terminal and never falls back to another q
   assert.equal(calls.length, 1);
   assert.equal(calls[0].cache, 'no-store');
   assert.equal(new URL(calls[0].url).searchParams.get('scene'), 'abc+&');
+});
+
+test('switching apps during a shared refresh skips only the abandoned QR image', async () => {
+  const controller = new AbortController();
+  const gate = Promise.withResolvers();
+  const entered = Promise.withResolvers();
+  const {qr, tokens, codes} = login({token: async () => {
+    entered.resolve();
+    await gate.promise;
+  }});
+  const abandoned = qr('app1', controller.signal);
+  const active = qr('app3');
+  await entered.promise;
+  controller.abort();
+  gate.resolve();
+  const [old, current] = await Promise.all([abandoned, active]);
+  assert.equal(current.status, 200);
+  assert(!old.data.qrCodeImage);
+  assert.deepEqual(tokens, ['alpha']);
+  assert.deepEqual(codes.map(code => code.scene), [current.data.scene]);
 });

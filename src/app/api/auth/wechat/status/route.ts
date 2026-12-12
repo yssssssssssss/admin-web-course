@@ -33,8 +33,9 @@ export async function GET(request: NextRequest) {
         // 查询登录状态
         const result = await checkLoginStatus(scene, config.scanLoginApiUrl, {
             meta: { miniAppId: appId, wechatAppId: config.appId },
-            allowLegacyFallback
+            allowLegacyFallback, signal: request.signal
         });
+        request.signal.throwIfAborted();
         // 如果用户已确认登录
         if (result.status === 'success' || (result.status === 'confirmed' && result.user)) {
             if (!result.user?.userId) {
@@ -46,6 +47,7 @@ export async function GET(request: NextRequest) {
                 .eq('user_id', result.user.userId)
                 .maybeSingle();
 
+            request.signal.throwIfAborted();
             if (error) {
                 return NextResponse.json({ error: '查询用户所属小程序失败' }, { status: 500 });
             }
@@ -117,6 +119,9 @@ export async function GET(request: NextRequest) {
             message: result.message,
         }, { headers });
     } catch (error) {
+        if (request.signal.aborted) {
+            return NextResponse.json({ error: '扫码登录请求已取消' }, { status: 408, headers });
+        }
         console.error('查询状态失败:', error);
         return NextResponse.json(
             { error: '查询状态失败' },

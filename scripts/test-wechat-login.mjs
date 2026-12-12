@@ -79,6 +79,14 @@ async function main() {
   response = await request();
   assert.equal(response.headers.has('set-cookie'), false);
   assert.notEqual((await response.json()).status, 'success', 'no redirect without a validated session');
+  databaseError = null;
+  databaseUser = { user_id: 'fixture-user', user_name: 'Current name', app_id: appId };
+  upstream = { status: 'confirmed', user: { userId: 'fixture-user' } };
+  const controller = new AbortController();
+  const stale = GET(new NextRequest('https://fixture.invalid/api/auth/wechat/status?scene=old&appId=app4',
+    { signal: controller.signal }));
+  controller.abort();
+  assert.equal((await stale).headers.has('set-cookie'), false, 'cancelled requests cannot sign in');
   assert.equal(queries, before, 'pending polls do not query the database');
 
   const sample = fs.readFileSync(path.join(root, '.env.example'), 'utf8');
