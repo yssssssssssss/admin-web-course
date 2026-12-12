@@ -73,3 +73,43 @@ test('an unsuccessful parallel read does not return a partial catalog',async()=>
     assert.equal((await response.json()).chapters,undefined);
   }
 });
+
+function listCourses(read) {
+  const db=createClient('http://127.0.0.1:1','fixture',{
+    auth:{persistSession:false,autoRefreshToken:false},
+    global:{fetch:async input=>read(new URL(input).searchParams)},
+  });
+  const {GET}=load('app/api/courses/route.ts',{
+    '@/lib/server-session':{getSessionUser:async()=>({userId:'owner',wechatAppId:'demo'})},
+    '@/lib/supabase':{getSupabaseServiceClient:()=>db},
+  },{},{console:{error(){}}});
+  return GET(new Request('http://localhost/api/courses'));
+}
+
+test('a fallback owner cannot expose a different canonical owner or mini-app',async()=>{
+  const queries=[];
+  const result=await listCourses(params=>{
+    queries.push(params.get('user_id')||params.get('owner_id'));
+    if(params.has('user_id')) return Response.json([]);
+    return Response.json([
+      {user_id:'other',owner_id:'owner',course_id:'conflict'},
+      {owner_id:'owner',course_id:'hidden',app_id:'other'},
+      {user_id:null,owner_id:'owner',course_id:id,id:old,app_id:'demo'},
+    ]);
+  });
+  assert.equal(result.status,200);
+  assert.match(result.headers.get('cache-control')??'',/private, no-store/);
+  assert.deepEqual((await result.json()).map(c=>[c.course_id,c.owner_id]),[[id,'owner']]);
+  assert.deepEqual(queries,['eq.owner','eq.owner']);
+});
+
+test('missing owner columns fail closed without an unscoped course scan',async()=>{
+  let calls=0;
+  const response=await listCourses(params=>{
+    calls++;
+    assert(params.has('user_id')||params.has('owner_id'));
+    return Response.json({code:'42703',message:'column does not exist'},{status:400});
+  });
+  assert.equal(calls,2);
+  assert.equal(response.status,500);
+});

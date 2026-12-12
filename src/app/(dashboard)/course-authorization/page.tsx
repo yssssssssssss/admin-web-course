@@ -63,6 +63,7 @@ export default function CourseAuthorizationPage() {
         setCatalog({ revision, courses: data });
         setCourseError('');
         setSelectedUser(undefined);
+        setIsAddUserModalOpen(false);
         setActiveTab(previous => data.some((c: Course) => c.course_id === previous) ? previous : data[0]?.course_id ?? '');
       })
       .catch(() => { if (!controller.signal.aborted) setCourseError('课程列表加载失败'); });

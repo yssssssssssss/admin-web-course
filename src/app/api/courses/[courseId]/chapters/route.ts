@@ -4,22 +4,6 @@ import { courseAccess } from '@/lib/course-access'
 import { NextResponse } from 'next/server';
 import { getSupabaseServiceClient } from '@/lib/supabase';
 
-// 定义章节数据类型
-interface Chapter {
-  id: string;
-  title: string;
-  category_id: string;
-  chapter_number: number;
-  description: string;
-  created_at: string;
-  cover_image_url?: string;
-  video_url?: string;
-  course_id: string;
-  // 章节分类信息
-  chapters_category?: string;
-  chapters_sort?: number;
-}
-
 // 获取课程章节分类接口
 export async function GET(request: Request, { params }: { params: Promise<{ courseId: string }> }) {
   try {
@@ -89,15 +73,6 @@ export async function GET(request: Request, { params }: { params: Promise<{ cour
     return NextResponse.json({ error: '服务器错误' }, { status: 500 });
   }
 }
-
-//添加章节类别接口
-// 定义添加章节分类类型
-interface AddCategory {
-  chapter_group: string;
-}
-// 章节分类和视频章节的添加逻辑已合并到POST函数中
-
-
 
 // 定义添加视频课程类型
 interface AddChapter {

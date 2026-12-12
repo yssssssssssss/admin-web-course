@@ -105,8 +105,8 @@ async function drive(base) {
     }
   }
   if (enabled('read') || values.only === 'progress') {
-    // Before P07 two workloads are intentionally truncated by the simulated REST cap.
-    for (const n of [20,100,10000]) {
+    // Before P07 the three larger workloads are intentionally truncated by the simulated REST cap.
+    for (const n of [20,100,1000,10000]) {
       await db.configure.progress(n);
       await measure('progress-'+n,()=>{},async () => {
         const {ms,bytes,json} = await api('courses/'+course+'/learning-progress?page=1');

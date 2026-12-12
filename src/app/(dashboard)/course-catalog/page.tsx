@@ -5,8 +5,8 @@ import { useDashboardSession } from '@/components/dashboard/DashboardSession';
 import { useRouter } from 'next/navigation';
 import dynamic from 'next/dynamic';
 import { ToastNotification } from '@/components/ToastNotification';
+import type { CourseCreateModalProps } from '@/components/videos/CourseCreateModal';
 import type { VideoUploadSuccessData } from '@/components/videos/VideoUploadModal';
-import CustomSelect from '@/components/CustomSelect';
 
 const CourseCreateModal = dynamic(
   () => import('@/components/videos/CourseCreateModal').then((mod) => mod.CourseCreateModal),
@@ -67,37 +67,15 @@ interface Course {
   is_free?: boolean | null;
 }
 
-// 定义按章节分类分组的章节数据类型
-interface ChaptersByCategory {
-  category: ChapterCategory;
-  chapters: Chapter[];
-}
-
-// 时间格式化函数，将ISO格式转换为更紧凑的mm-dd hh:mm格式
-const formatDateTime = (isoString: string) => {
-  const date = new Date(isoString);
-  const month = String(date.getMonth() + 1).padStart(2, '0');
-  const day = String(date.getDate()).padStart(2, '0');
-  const hours = String(date.getHours()).padStart(2, '0');
-  const minutes = String(date.getMinutes()).padStart(2, '0');
-  return `${month}-${day} ${hours}:${minutes}`;
-};
-
 export default function CourseCatalogPage() {
   // 新增章节模态框相关状态
   const [showNewChapterModal, setShowNewChapterModal] = useState(false);
   const [newChapterName, setNewChapterName] = useState('');
   const [loadingModal, setLoadingModal] = useState(false);
   const [nameError, setNameError] = useState('');
-  // 下拉框状态管理
-  const [selectValues, setSelectValues] = useState<{ [key: string]: string }>({});
   // 编辑章节相关状态
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [selectedChapter, setSelectedChapter] = useState<Chapter | null>(null);
-  // 双击编辑章节名称相关状态
-  const [editingChapterId, setEditingChapterId] = useState<string | null>(null);
-  const [editingChapterName, setEditingChapterName] = useState('');
-  const [editNameError, setEditNameError] = useState('');
   // 章节分类编辑相关状态
   const [editingCategoryId, setEditingCategoryId] = useState<string | null>(null);
   const [editingCategoryName, setEditingCategoryName] = useState('');
@@ -119,88 +97,6 @@ export default function CourseCatalogPage() {
     }
   };
 
-  // 处理保存编辑的章节名称
-  const handleSaveChapterName = async (chapterId: string) => {
-    // 验证章节名称
-    if (!editingChapterName.trim()) {
-      setEditNameError('章节名称不能为空');
-      return;
-    }
-
-    if (editingChapterName.length > 50) {
-      setEditNameError('章节名称不能超过50个字符');
-      return;
-    }
-
-    setIsUpdatingCategory(true);
-    setError(null);
-
-    try {
-      // 查找原章节名称
-      const chapter = chapters.find(ch => ch.id === chapterId);
-      if (!chapter) {
-        setEditNameError('章节不存在');
-        return;
-      }
-
-      const newChapterName = editingChapterName.trim();
-
-      // 如果章节名称已更改
-      if (chapter.chapter_group !== newChapterName) {
-        // 使用连锁更新接口更新章节分类
-        const controller = getAbortController('saveChapterName');
-        const response = await fetchWithTimeout(`/api/courses/${activeTab}/chapters_category`, {
-          method: 'PATCH',
-          headers: {
-            'Content-Type': 'application/json'
-          },
-          body: JSON.stringify({
-            oldName: chapter.chapter_group,
-            newName: newChapterName
-          }),
-          signal: controller.signal
-        });
-
-        const data = await response.json();
-
-        if (!data.error) {
-          // 更新成功，关闭编辑状态
-          setEditingChapterId(null);
-
-          // 本地更新章节分类数据，避免重新加载
-          setChapterCategories(prev => prev.map(category =>
-            category.chapters_category === chapter.chapter_group
-              ? { ...category, chapters_category: newChapterName }
-              : category
-          ));
-
-          // 本地更新章节数据中的章节分类名称
-          setChapters(prev => prev.map(ch =>
-            ch.chapter_group === chapter.chapter_group
-              ? { ...ch, chapter_group: newChapterName, chapters_category: newChapterName }
-              : ch
-          ));
-
-          setToast({ message: '章节名称更新成功', type: 'success' });
-        } else {
-          setEditNameError(data.error || '更新失败');
-        }
-      } else {
-        // 名称未更改，直接关闭编辑状态
-        setEditingChapterId(null);
-      }
-    } catch (error) {
-      if (error instanceof DOMException && error.name === 'AbortError') {
-        console.log('更新章节名称请求已取消');
-      } else {
-        console.error('更新章节名称失败:', error);
-        setEditNameError('更新失败，请稍后重试');
-      }
-    } finally {
-      setIsUpdatingCategory(false);
-    }
-  };
-
   // 处理章节分类编辑
   const handleCategoryEdit = (categoryId: string, categoryName: string) => {
     setEditingCategoryId(categoryId);
@@ -218,7 +114,6 @@ export default function CourseCatalogPage() {
 
     if (confirm('确定要删除该章节分类吗？')) {
       setIsUpdatingCategory(true);
-      setError(null);
 
       try {
         const controller = getAbortController('deleteCategory');
@@ -273,7 +168,6 @@ export default function CourseCatalogPage() {
     }
 
     setIsUpdatingCategory(true);
-    setError(null);
 
     try {
       const controller = getAbortController('saveCategoryName');
@@ -345,12 +239,6 @@ export default function CourseCatalogPage() {
     }
   };
 
-  // 处理取消编辑章节名称
-  const handleCancelEdit = () => {
-    setEditingChapterId(null);
-    setEditNameError('');
-  };
-
   // 处理添加新章节
   const handleAddNewChapter = async () => {
     // 验证表单
@@ -371,7 +259,6 @@ export default function CourseCatalogPage() {
 
     setLoadingModal(true);
     setIsAddingChapter(true);
-    setError(null);
 
     try {
       const controller = getAbortController('addChapter');
@@ -452,20 +339,16 @@ export default function CourseCatalogPage() {
   const [currentCourse, setCurrentCourse] = useState<Course | null>(null);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [isEditMode, setIsEditMode] = useState(false);
-  const [selectedCourse, setSelectedCourse] = useState<any>(null);
+  const [selectedCourse, setSelectedCourse] = useState<CourseCreateModalProps['courseData']>();
   const [isVideoModalOpen, setIsVideoModalOpen] = useState(false);
 
   // 加载状态变量
-  const [isSavingChapter, setIsSavingChapter] = useState(false);
   const [isDeletingChapter, setIsDeletingChapter] = useState(false);
   const [isAddingChapter, setIsAddingChapter] = useState(false);
   const [showPreviewModal, setShowPreviewModal] = useState(false);
   const [isUpdatingCategory, setIsUpdatingCategory] = useState(false);
   const [isReordering, setIsReordering] = useState(false);
   const [isCourseReordering, setIsCourseReordering] = useState(false);
-
-  // 错误状态变量
-  const [error, setError] = useState<string | null>(null);
 
   // Toast通知状态
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' } | null>(null);
@@ -534,10 +417,11 @@ export default function CourseCatalogPage() {
     const next = course?.course_id ?? '';
     if (next !== activeTabRef.current) {
       setSelectedChapter(null);
+      setShowNewChapterModal(false);
+      setNewChapterName('');
       setIsEditModalOpen(false);
       setShowPreviewModal(false);
       setShowEditCategoryModal(false);
-      setEditingChapterId(null);
       setIsVideoModalOpen(false);
       setIsModalOpen(false);
     }
@@ -593,7 +477,7 @@ export default function CourseCatalogPage() {
   }, [loadCourses]);
 
   const handleTabChange = (courseId: string) => {
-    if (activeTabRef.current === courseId || isReordering || isCourseReordering || isSavingChapter ||
+    if (activeTabRef.current === courseId || isReordering || isCourseReordering ||
         isDeletingChapter || isAddingChapter || isUpdatingCategory) return;
     selectCourse(courses.find(item => item.course_id === courseId));
   };
@@ -742,7 +626,7 @@ export default function CourseCatalogPage() {
       }
       setCourses(prev => prev.map(c => c.course_id === courseId ? { ...c, onshow: nextValue } : c))
       if (currentCourse && currentCourse.course_id === courseId) {
-        setCurrentCourse({ ...currentCourse, onshow: nextValue } as any)
+        setCurrentCourse({ ...currentCourse, onshow: nextValue })
       }
       setToast({ message: '课程上架状态更新成功', type: 'success' })
     } catch (e) {
@@ -771,7 +655,7 @@ export default function CourseCatalogPage() {
       }
       setCourses(prev => prev.map(c => c.course_id === courseId ? { ...c, is_free: nextValue } : c))
       if (currentCourse && currentCourse.course_id === courseId) {
-        setCurrentCourse({ ...currentCourse, is_free: nextValue } as any)
+        setCurrentCourse({ ...currentCourse, is_free: nextValue })
       }
       setToast({ message: nextValue ? '课程已设为免费' : '课程已取消免费', type: 'success' })
     } catch (e) {
@@ -926,7 +810,6 @@ export default function CourseCatalogPage() {
   const handleDelete = useCallback(async (chapterId: string) => {
     if (confirm('确定要删除该章节吗？')) {
       setIsDeletingChapter(true);
-      setError(null);
 
       try {
         // 1. 查找要删除的章节，获取其分类ID
@@ -967,7 +850,7 @@ export default function CourseCatalogPage() {
           try {
             const data = await response.json();
             errorMessage = data.error || '删除失败';
-          } catch (jsonError) {
+          } catch {
             // 如果JSON解析失败，使用状态文本作为错误信息
             errorMessage = response.statusText || '删除失败';
           }
@@ -1078,7 +961,6 @@ export default function CourseCatalogPage() {
     e.currentTarget.classList.remove('bg-blue-50');
 
     setIsReordering(true);
-    setError(null);
 
     // 保存当前状态，用于API调用失败时回滚
     const originalChapters = [...chapters];
@@ -1224,7 +1106,6 @@ export default function CourseCatalogPage() {
     }
 
     setIsReordering(true);
-    setError(null);
 
     // 保存当前状态，用于API调用失败时回滚
     const originalChapters = [...chapters];
@@ -1304,7 +1185,7 @@ export default function CourseCatalogPage() {
       return;
     }
     setIsEditMode(false);
-    setSelectedCourse(null);
+    setSelectedCourse(undefined);
     setIsModalOpen(true);
   };
 
@@ -1326,7 +1207,7 @@ export default function CourseCatalogPage() {
 
     // 使用现有的CourseCreateModal组件来编辑课程信息
     setIsEditMode(true);
-    setSelectedCourse(courseForEdit);
+    setSelectedCourse({ ...courseForEdit, id: courseForEdit.course_id, cover_image: courseForEdit.cover_image ?? undefined });
     setIsModalOpen(true);
   }
 
@@ -1456,7 +1337,7 @@ export default function CourseCatalogPage() {
         try {
           const errorData = await response.json();
           errorMessage = errorData.error || errorMessage;
-        } catch (e) {
+        } catch {
           // 如果无法解析JSON，使用状态文本
           errorMessage = response.statusText || errorMessage;
         }
@@ -1538,18 +1419,6 @@ export default function CourseCatalogPage() {
       clearTimeout(timer);
     };
   }, [pendingTasks, updateChapterLocally]);
-
-  // 处理退出登录
-  const handleLogout = async () => {
-    if (confirm('确定要退出登录吗？')) {
-      try {
-        // 调用退出登录API，不使用await，让浏览器处理重定向
-        window.location.href = '/api/auth/logout';
-      } catch (error) {
-        console.error('退出登录失败', error);
-      }
-    }
-  };
 
   return (
     <div>
@@ -1913,10 +1782,9 @@ export default function CourseCatalogPage() {
 
                                         try {
                                           setIsUpdatingCategory(true);
-                                          setError(null);
 
                                           // 获取有效的课程ID：优先使用activeTab，如果为空则尝试从chapter对象获取
-                                          const courseId = activeTab || (chapter as any).course_id;
+                                          const courseId = activeTab || chapter.course_id;
 
                                           if (!courseId) {
                                             console.error('无法获取有效的课程ID');
@@ -2212,7 +2080,7 @@ export default function CourseCatalogPage() {
           onClose={handleCloseVideoModal}
           onSuccess={handleVideoUploadSuccess}
           courseInfo={{
-            course_id: (currentCourse as any).course_id || currentCourse.course_id,
+            course_id: currentCourse.course_id,
             title: currentCourse.title,
             description: currentCourse.description,
             cover_image: currentCourse.cover_image || ''

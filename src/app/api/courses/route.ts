@@ -39,65 +39,23 @@ export async function GET(request: Request) {
     // 使用服务端 Supabase 客户端，避免匿名密钥的RLS限制
     const supabase = getSupabaseServiceClient();
 
-    const isMissingColumnError = (err: any) => {
-      const message = String(err?.message || '');
-      return err?.code === '42703' || (message.includes('column') && message.includes('does not exist'));
-    };
-
-    let data: any[] = [];
-    let userIdQueryError: any = null;
-    let ownerIdQueryError: any = null;
-
-    // 优先按 user_id 查询
-    const byUserId = await supabase
+    const byOwner = (column: 'user_id' | 'owner_id') => supabase
       .from('courses')
       .select('*')
-      .eq('user_id', sessionUser.userId)
+      .eq(column, sessionUser.userId)
       .order('sort_number', { ascending: true, nullsFirst: false })
       .order('created_at', { ascending: false })
       .order('course_id', { ascending: true });
-    userIdQueryError = byUserId.error;
+    const isMissingColumn = (error: { code: string; message: string }) =>
+      error.code === '42703' || /column .*does not exist/.test(error.message);
 
-    if (userIdQueryError && !isMissingColumnError(userIdQueryError)) {
-      console.error('按 user_id 查询课程失败:', userIdQueryError);
-      return NextResponse.json(
-        {
-          error: '查询课程失败',
-          details: userIdQueryError.message || '未知错误',
-        },
-        { status: 500 },
-      );
-    }
-
-    if (Array.isArray(byUserId.data) && byUserId.data.length > 0) {
-      data = applyCourseOrdering(byUserId.data);
-    }
-
-    // 若无结果，再按 owner_id 查询
-    if (data.length === 0) {
-      const byOwnerId = await supabase
-        .from('courses')
-        .select('*')
-        .eq('owner_id', sessionUser.userId)
-        .order('sort_number', { ascending: true, nullsFirst: false })
-        .order('created_at', { ascending: false })
-        .order('course_id', { ascending: true });
-      ownerIdQueryError = byOwnerId.error;
-
-      if (ownerIdQueryError && !isMissingColumnError(ownerIdQueryError)) {
-        console.error('按 owner_id 查询课程失败:', ownerIdQueryError);
-        return NextResponse.json(
-          {
-            error: '查询课程失败',
-            details: ownerIdQueryError.message || '未知错误',
-          },
-          { status: 500 },
-        );
-      }
-
-      if (Array.isArray(byOwnerId.data) && byOwnerId.data.length > 0) {
-        data = applyCourseOrdering(byOwnerId.data);
-      }
+    const primary = await byOwner('user_id');
+    if (primary.error && !isMissingColumn(primary.error)) throw primary.error;
+    let data = primary.data ?? [];
+    if (!data.length) {
+      const fallback = await byOwner('owner_id');
+      if (fallback.error && (primary.error || !isMissingColumn(fallback.error))) throw fallback.error;
+      data = fallback.data ?? [];
     }
 
     // Match courseAccess even when a legacy owner_id disagrees with user_id.
@@ -123,12 +81,8 @@ export async function GET(request: Request) {
     const orderedCourses = applyCourseOrdering(formattedCourses);
     const result = filterOnshow ? orderedCourses.filter((c) => !!c.onshow) : orderedCourses;
     return NextResponse.json(result, { headers: { 'Cache-Control': 'private, no-store' } });
-  } catch (error: any) {
-    console.error('服务器错误:', error);
-    return NextResponse.json({
-      error: '服务器错误',
-      details: error.message || '未知错误',
-      stack: process.env.NODE_ENV === 'development' ? error.stack : undefined
-    }, { status: 500 });
+  } catch (error) {
+    console.error('查询课程失败:', error);
+    return NextResponse.json({ error: '查询课程失败' }, { status: 500 });
   }
 }

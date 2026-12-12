@@ -204,7 +204,6 @@ export function HomeConfigClient() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [saveSuccessVisible, setSaveSuccessVisible] = useState(false);
-  const [uploading, setUploading] = useState<UploadTarget | null>(null);
   const uploadTargetRef = useRef<UploadTarget | null>(null);
   const [error, setError] = useState<string | null>(null);
   const { userId, revision } = useDashboardSession();
@@ -298,7 +297,7 @@ export function HomeConfigClient() {
         }
         const list = Array.isArray(payload) ? payload : [];
         const normalized: OnshowCourseOption[] = list
-          .map((c: any) => ({
+          .map((c: Partial<OnshowCourseOption>) => ({
             course_id: typeof c?.course_id === "string" ? c.course_id : "",
             title: typeof c?.title === "string" ? c.title : "",
             description: typeof c?.description === "string" ? c.description : "",
@@ -484,7 +483,6 @@ export function HomeConfigClient() {
   };
 
   const openFilePicker = (target: UploadTarget) => {
-    setUploading(target);
     uploadTargetRef.current = target;
     fileInputRef.current?.click();
   };
@@ -495,7 +493,6 @@ export function HomeConfigClient() {
     if (!file || !target) return;
     setError(null);
     try {
-      setUploading(target);
       let folder = "home";
       if (target.type === "student") folder = "home/students";
       if (target.type === "slide") folder = "home/slides";
@@ -514,7 +511,6 @@ export function HomeConfigClient() {
     } catch (err) {
       setError(err instanceof Error ? err.message : "上传失败");
     } finally {
-      setUploading(null);
       uploadTargetRef.current = null;
       event.target.value = "";
     }
@@ -601,9 +597,6 @@ export function HomeConfigClient() {
   const heroContentStyle = {
     opacity: "1",
   } as React.CSSProperties;
-  const brandCardStyle = (_?: number) => ({}) as React.CSSProperties;
-  const breakItemStyle = (_?: number) => ({}) as React.CSSProperties;
-  const designedItemStyle = (_?: number) => ({}) as React.CSSProperties;
 
   const breakItems = (previewConfig.breakCycle?.items && previewConfig.breakCycle.items.length > 0)
     ? previewConfig.breakCycle.items
@@ -1694,7 +1687,6 @@ export function HomeConfigClient() {
                           <div
                             key={idx}
                             className="rounded-xl border border-white/10 bg-white/5 px-4 py-6"
-                            style={brandCardStyle(idx)}
                           >
                             <p className="text-sm font-semibold text-white">{brand.titleEn || "Brand"}</p>
                             <div className="mt-2 h-[2px] w-16 rounded-full bg-rose-500" />
@@ -1770,7 +1762,7 @@ export function HomeConfigClient() {
                       </div>
                       <div className="space-y-6">
                         {breakItems.map((item, idx) => (
-                          <div key={idx} className="space-y-1" style={breakItemStyle(idx)}>
+                          <div key={idx} className="space-y-1">
                             <p className="text-xl font-semibold text-white/80">{item.en}</p>
                             <p className="text-sm text-white/60">/ {item.zh}</p>
                           </div>
@@ -1783,12 +1775,12 @@ export function HomeConfigClient() {
                       <p className="text-xs tracking-[0.2em] text-rose-500">DESIGNED FOR YOU · 适合人群</p>
                       <div className="space-y-3">
                         {designedFor.map((d, idx) => (
-                          <div key={idx} className="space-y-1" style={designedItemStyle(idx)}>
+                          <div key={idx} className="space-y-1">
                             <div className="flex items-baseline gap-2">
                               <p className="text-lg font-semibold text-white">{d.en}</p>
                               <p className="text-sm text-white/60">/ {d.zh}</p>
                             </div>
-                            <p className="text-sm text-white/50" style={designedItemStyle(idx)}>{d.extraZh}</p>
+                            <p className="text-sm text-white/50">{d.extraZh}</p>
                           </div>
                         ))}
                       </div>

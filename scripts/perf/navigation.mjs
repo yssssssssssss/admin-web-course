@@ -103,7 +103,7 @@ export async function measure({browser,base,token,db,samples,baseline,other,othe
       if(!i) console.error('First navigation',catalog,home);
       rounds.push({catalog,home});
     }
-    const checks=baseline?undefined:await checkSwitches(page,base,profile,setAccount,{token,other,otherApp});
+    const checks=baseline?undefined:await checkSwitches(page,base,profile,setAccount,{token,other,otherApp},db);
     if(checks) {
       await db.configure.navigation(null);
       await db.configure.progress(20);
@@ -117,7 +117,12 @@ export async function measure({browser,base,token,db,samples,baseline,other,othe
       assert.equal(await student.count(),0);
       assert.equal(await page.getByText('Chapter 100',{exact:true}).count(),0);
       await page.getByText('51.00%',{exact:true}).first().waitFor();
+      await Promise.all([page.waitForResponse(base+'/api/learning-progress/courses'),
+        page.getByRole('button',{name:'刷新进度'}).click()]);
+      await page.getByText('共 19 名学生').waitFor();
       checks.revocation=checks.externalProgress=true;
+      await checkLists(page,base,db);
+      checks.reloadedLists=true;
     }
     assert.deepEqual(errors,[]);
     return {waitMs,first:rounds.shift(),rounds,checks};
@@ -128,7 +133,7 @@ export async function measure({browser,base,token,db,samples,baseline,other,othe
   }finally{await context.close();}
 }
 
-async function checkSwitches(page,base,profile,setAccount,{token,other,otherApp}){
+async function checkSwitches(page,base,profile,setAccount,{token,other,otherApp},db){
   const select=name=>page.locator('main li').getByText(name,{exact:true}).click();
   const text=value=>page.getByText(value,{exact:true});
   const focus=()=>page.evaluate(()=>{
@@ -139,8 +144,9 @@ async function checkSwitches(page,base,profile,setAccount,{token,other,otherApp}
   page.on('request',r=>{if(r.url().includes('/api/')) calls.push(new URL(r.url()).pathname);});
   const draft=page.getByPlaceholder('描述',{exact:true});
   await draft.fill('unsaved edit');
+  await db.configure.externalHome();
   await Promise.all([page.waitForResponse(base+'/api/home/config'),page.waitForResponse(base+'/api/home/versions'),focus()]);
-  await page.waitForLoadState('networkidle');
+  await page.getByRole('alert').filter({hasText:'首页已有新版本'}).waitFor();
   assert.equal(await draft.inputValue(),'unsaved edit');
   await page.goto(base+'/course-catalog');
   await text('Alpha v1 lesson 1').waitFor();
@@ -165,6 +171,10 @@ async function checkSwitches(page,base,profile,setAccount,{token,other,otherApp}
   }finally{release.resolve();}
   await page.unrouteAll({behavior:'wait'});
   assert.equal(await text('Alpha v2 lesson 1').count(),0);
+  await page.route('**/api/auth/me?scope=1',route=>route.fulfill({status:503,json:{}}),{times:1});
+  await focus();
+  await page.getByRole('alert').filter({hasText:'登录状态核验失败'}).waitFor();
+  assert.equal(await text('Beta v2 lesson 1').isVisible(),false);
   profile.version=3;
   calls.length=0;
   await focus();
@@ -188,5 +198,43 @@ async function checkSwitches(page,base,profile,setAccount,{token,other,otherApp}
   await focus();
   await page.waitForURL(base+'/login');
   await setAccount(token);
-  return {draftRetained:true,manualRefresh:true,noStaleChapters:true,scopeCoalesced:true,changedOwner:true,changedAccount:true,changedApp:true,logout:true};
+  return {failedScopeHidden:true,draftRetained:true,manualRefresh:true,noStaleChapters:true,scopeCoalesced:true,changedOwner:true,changedAccount:true,changedApp:true,logout:true};
+}
+
+async function checkLists(page,base,db){
+  const focus=()=>page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+  const button=name=>page.getByRole('button',{name,exact:true});
+  await db.configure.dashboard(41);
+  await page.goto(base+'/course-authorization');
+  const query=page.getByPlaceholder('搜索姓名或手机号');
+  await query.fill('王小');
+  await button('授予权限').waitFor();
+  const calls=[];
+  const collect=r=>calls.push(new URL(r.url()).pathname);
+  page.on('request',collect);
+  await Promise.all([page.waitForResponse(r=>r.url().includes('/users?q=')),focus()]);
+  await button('授予权限').waitFor();
+  page.off('request',collect);
+  assert.equal(await query.inputValue(),'王小');
+  assert.equal(calls.filter(p=>p==='/api/courses').length,1);
+  assert.equal(calls.filter(p=>p.endsWith('/users')).length,1);
+
+  await page.goto(base+'/cases');
+  await button('下一页').click();
+  await page.getByText(/第 2 \/ 5 页/).waitFor();
+  await db.configure.dashboard(31);
+  await focus();
+  await page.getByText(/第 2 \/ 4 页/).waitFor();
+
+  await db.configure.feeds(60);
+  await page.goto(base+'/feeds');
+  await page.getByRole('heading',{name:'Fixture',exact:true}).click();
+  await button('手动排序').click();
+  const rows=page.locator('[data-type=feed][draggable=true]');
+  await rows.nth(29).waitFor();
+  await db.configure.feeds(7);
+  await focus();
+  await page.getByText('7 张图片').waitFor();
+  await rows.nth(6).waitFor();
+  assert.equal(await rows.count(),7);
 }

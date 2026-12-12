@@ -68,7 +68,8 @@ export function useFeedPages(notify: Notify) {
   const [categories, setCategories] = useState<FeedsCategory[]>([]);
   const [feeds, setFeeds] = useState<Feed[]>([]);
   const [selectedStyleTags, setSelectedStyleTags] = useState<Record<string, string[]>>({});
-  const [loading, setLoading] = useState(true);
+  const [loadedRevision, setLoadedRevision] = useState(-1);
+  const loading = revision !== loadedRevision;
   const [isReordering, setIsReordering] = useState(false);
   const [pages, setPages] = useState<Record<string, Page>>({});
   const views = useRef(new Map<string, SortView>());
@@ -94,9 +95,9 @@ export function useFeedPages(notify: Notify) {
         notify({ type: 'error', message: '加载场景分类失败' });
       }
     } finally {
-      if (!controller.signal.aborted) setLoading(false);
+      if (!controller.signal.aborted) setLoadedRevision(revision);
     }
-  }, [notify]);
+  }, [notify, revision]);
 
   const loadPage = useCallback(async (id: string, view: SortView, offset = 0, version?: string) => {
     requests.current.get(id)?.abort();

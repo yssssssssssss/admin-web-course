@@ -57,6 +57,9 @@ export async function fixture(dir, db = new PGlite()) {
       if (profile) await this.dashboard(100);
       navigation=profile;
     },
+    async externalHome() {
+      await db.exec("update home_configs set current_version=md5('2')::uuid");
+    },
     async externalProgress() {
       await db.query(`insert into course_authorizations(course_id,user_id,status,created_at)
         values ($1,$2,'revoked',clock_timestamp())`,[course,student(1)]);
