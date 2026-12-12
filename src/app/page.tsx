@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Image from "next/image";
+import { LazyImage } from "@/components/LazyImage";
 import Link from "next/link";
 import styles from "./page.module.css";
 
@@ -130,6 +131,15 @@ export default function RootPage() {
     <main className={styles.viewport}>
       <article className={styles.page}>
         <header className={styles.hero}>
+          <Image
+            src="https://2.z.wiki/autoupload/P9fMWrEzi18lXM6qMBFMfSfNcKcqEnRmcljopnyJoMs/20260321/oR6L/1280X1920/img_1774054952986.jpg"
+            alt=""
+            fill
+            preload
+            unoptimized
+            fetchPriority="high"
+            className={styles.heroImage}
+          />
           <div className={styles.heroTopline}>KEWAY</div>
           <div className={styles.heroContent}>
             <h1 className={styles.heroTitle}>
@@ -178,14 +188,12 @@ export default function RootPage() {
           <div className={styles.students}>
             {students.map((student) => (
               <article className={styles.student} key={student.name}>
-                <Image
+                <LazyImage
                   className={styles.studentAvatar}
                   src={student.avatar}
                   alt={student.name}
                   width={76}
                   height={76}
-                  loading="eager"
-                  unoptimized
                 />
                 <div className={styles.studentName}>{student.name}</div>
                 <div className={styles.studentRemark}>{student.remark}</div>
@@ -203,13 +211,12 @@ export default function RootPage() {
             {products.map((product) => (
               <article className={styles.story} key={product.title}>
                 <div className={styles.storyCover}>
-                  <Image
+                  <LazyImage
                     src={product.cover}
                     alt={product.title}
-                    fill
-                    sizes="(max-width: 760px) 100vw, 760px"
-                    loading="eager"
-                    unoptimized
+                    width={480}
+                    height={380}
+                    sizes="(max-width: 520px) 88vw, (max-width: 760px) 320px, (max-width: 1120px) 42vw, 480px"
                   />
                 </div>
                 <div className={styles.storyBody}>

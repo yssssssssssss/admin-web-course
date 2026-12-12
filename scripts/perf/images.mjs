@@ -95,7 +95,8 @@ async function snapshot(page){
     const last=images.reduce((v,e)=>Math.max(v,e.responseEnd),0);
     return performance.now()-last>100 && [...document.images].every(img=>{
       const rect=img.getBoundingClientRect();
-      return !img.currentSrc || rect.bottom<=0 || rect.top>=innerHeight || rect.left>=innerWidth || img.complete;
+      if(img.loading!=='lazy') return img.complete;
+      return rect.bottom<=0 || rect.top>=innerHeight || rect.left>=innerWidth || img.complete;
     });
   });
   return page.evaluate(()=>{
@@ -124,7 +125,7 @@ async function feed(page,base){
   await rows.nth(29).waitFor();
   await rows.first().locator('img').waitFor();
   const expanded=await snapshot(page);
-  assert(await visible(rows.first().locator('img')));
+  assert(await visible(rows.first().locator('img')),await rows.first().locator('img').evaluate(el=>el.outerHTML));
   await rows.last().scrollIntoViewIfNeeded();
   const last=rows.last().locator('img');
   await last.waitFor();
@@ -171,13 +172,22 @@ export async function measureImages({browser,db,base,token,samples,sources,basel
       page.setDefaultTimeout(10000);
       const failures=[];
       page.on('pageerror',e=>failures.push(e.message));
+      page.on('requestfailed',r=>{if(r.resourceType()==='image') console.error('image failed',r.url(),r.failure());});
       page.on('response',r=>{if(r.request().resourceType()==='image' && !r.ok()) failures.push(r.url());});
       const result={...await landing(page,base),...await feed(page,base)};
       assert.deepEqual(failures,[]);
       if(!i) console.error('First run',result);
       if(!baseline) {
+        assert.equal(result.initial.downloads,1,'only the hero should download on entry');
+        assert.equal(result.initial.heroLcp,true);
+        assert.equal(result.products.originals,1,'avatars and product cards use thumbnails');
+        assert.equal(result.collapsed.downloads,0);
         assert.equal(result.expanded.helpers,0,'the list must use one image loader');
-        assert.equal(result.expanded.originals,0,'no full-size image before opening preview');
+        assert.equal(result.expanded.originals,0,'no full-size image on expand');
+        assert(result.expanded.downloads>0 && result.expanded.downloads<30);
+        assert(result.scrolled.downloads>result.expanded.downloads);
+        assert.equal(result.scrolled.originals,0);
+        assert.equal(result.preview.originals,1,'opening a preview downloads just that original');
       }
       data.push(result);
     }finally{await context.close();}

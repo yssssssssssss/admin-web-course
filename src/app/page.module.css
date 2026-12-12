@@ -37,6 +37,20 @@
   flex-direction: column;
   justify-content: flex-end;
   padding: 26px max(24px, calc((100vw - 1120px) / 2)) 58px;
+  background: #111;
+  color: #fff;
+}
+
+.heroImage {
+  object-fit: cover;
+  object-position: center top;
+}
+
+.hero::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
   background:
     linear-gradient(
       180deg,
@@ -44,11 +58,7 @@
       rgba(0, 0, 0, 0.34) 42%,
       rgba(0, 0, 0, 0.78) 100%
     ),
-    radial-gradient(circle at 18% 12%, rgba(255, 255, 255, 0.14), transparent 24%),
-    #111
-      url("https://2.z.wiki/autoupload/P9fMWrEzi18lXM6qMBFMfSfNcKcqEnRmcljopnyJoMs/20260321/oR6L/1280X1920/img_1774054952986.jpg")
-      center top / cover no-repeat;
-  color: #fff;
+    radial-gradient(circle at 18% 12%, rgba(255, 255, 255, 0.14), transparent 24%);
 }
 
 .heroTopline,
@@ -285,8 +295,9 @@
   overflow: hidden;
 }
 
-.storyCover img {
-  object-fit: cover;
+.storyCover > span {
+  position: absolute;
+  inset: 0;
 }
 
 .storyBody {
