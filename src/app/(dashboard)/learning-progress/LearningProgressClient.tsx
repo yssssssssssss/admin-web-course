@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from 'react';
+import { useDashboardSession } from '@/components/dashboard/DashboardSession';
 import type { LearningProgressStudentSummary as Student, LearningProgressVideo as Video } from '@/types/learning-progress';
 import { BookOpenCheck, CheckCircle2, Clock3, Loader2, Search, Users } from 'lucide-react';
 
@@ -10,12 +11,25 @@ const emptyStats = { totalVideos: 0, totalStudents: 0, startedStudents: 0, compl
 const formatDate = (value: string | null) => value ? new Date(value).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }) : '尚未学习';
 
 export default function LearningProgressClient() {
+  const { revision } = useDashboardSession();
+  const [current, setCurrent] = useState('');
+  const [keyword, setKeyword] = useState('');
+  const [refresh, setRefresh] = useState(0);
+  // Keep only the user's selection and search, never the previous report or detail.
+  return <ProgressReport key={revision + '-' + refresh} preferred={current} remember={setCurrent}
+    keyword={keyword} setKeyword={setKeyword} refresh={() => setRefresh(n => n + 1)} />;
+}
+
+function ProgressReport({ preferred, remember, keyword, setKeyword, refresh }: {
+  preferred: string; remember: (id: string) => void; keyword: string;
+  setKeyword: (term: string) => void; refresh: () => void;
+}) {
+  const [initialCourse] = useState(preferred);
   const [courses, setCourses] = useState<Course[]>([]);
   const [courseId, setCourseId] = useState('');
   const [students, setStudents] = useState<Student[]>([]);
   const [stats, setStats] = useState(emptyStats);
-  const [keyword, setKeyword] = useState('');
-  const [query, setQuery] = useState('');
+  const [query, setQuery] = useState(keyword);
   const [page, setPage] = useState(1);
   const [pagination, setPagination] = useState({ page: 1, total: 0, totalPages: 0 });
   const [selectedStudent, setSelectedStudent] = useState<Student | null>(null);
@@ -33,15 +47,17 @@ export default function LearningProgressClient() {
       })
       .then((data) => {
         if (controller.signal.aborted) return;
-        const list = Array.isArray(data.courses) ? data.courses : [];
+        const list: Course[] = Array.isArray(data.courses) ? data.courses : [];
         setCourses(list);
-        if (list[0]?.course_id) setCourseId(list[0].course_id);
+        const next = list.find(item => item.course_id === initialCourse) ?? list[0];
+        setCourseId(next?.course_id ?? '');
+        remember(next?.course_id ?? '');
       })
       .catch((reason) => {
         if (!controller.signal.aborted) setError(reason instanceof Error ? reason.message : '课程加载失败');
       });
     return () => controller.abort();
-  }, []);
+  }, [initialCourse, remember]);
 
   useEffect(() => {
     if (keyword === query) return;
@@ -119,7 +135,8 @@ export default function LearningProgressClient() {
           <h1 className="mt-2 text-2xl font-bold text-white">学习进度</h1>
           <p className="mt-1 text-sm text-muted">查看授权学生的课程播放进度与完成情况</p>
         </div>
-        <select value={courseId} onChange={(event) => { setStats(emptyStats); setCourseId(event.target.value); changePage(1); }} className="min-w-56 px-3 py-2 text-sm" aria-label="选择课程">
+        <button type="button" className="text-sm text-primary md:ml-auto" onClick={refresh}>刷新进度</button>
+        <select value={courseId} onChange={(event) => { setStats(emptyStats); setStudents([]); setCourseId(event.target.value); remember(event.target.value); changePage(1); }} className="min-w-56 px-3 py-2 text-sm" aria-label="选择课程">
           {courses.length === 0 ? <option value="">暂无课程</option> : courses.map((course) => <option key={course.course_id} value={course.course_id}>{course.title}</option>)}
         </select>
       </header>

@@ -57,6 +57,12 @@ export async function fixture(dir, db = new PGlite()) {
       if (profile) await this.dashboard(100);
       navigation=profile;
     },
+    async externalProgress() {
+      await db.query(`insert into course_authorizations(course_id,user_id,status,created_at)
+        values ($1,$2,'revoked',clock_timestamp())`,[course,student(1)]);
+      await db.query(`insert into course_learning_progress(user_id,course_id,video_id,max_progress_percent,completed,last_viewed_at)
+        values ($1,$2,$3,100,true,clock_timestamp())`,[student(2),course,uuid(51)]);
+    },
     async images() {
       await this.feeds(30);
       await db.exec("update feeds set img_url='/images/p10/feed-'||sort_number||'.jpg'");

@@ -104,6 +104,21 @@ export async function measure({browser,base,token,db,samples,baseline,other,othe
       rounds.push({catalog,home});
     }
     const checks=baseline?undefined:await checkSwitches(page,base,profile,setAccount,{token,other,otherApp});
+    if(checks) {
+      await db.configure.navigation(null);
+      await db.configure.progress(20);
+      await page.goto(base+'/learning-progress');
+      const student=page.getByRole('row').filter({has:page.getByText('S-1',{exact:true})});
+      await student.getByRole('button',{name:'查看明细'}).click();
+      await page.getByText('Chapter 100',{exact:true}).waitFor();
+      await db.configure.externalProgress();
+      await page.evaluate(()=>window.dispatchEvent(new Event('focus')));
+      await page.getByText('共 19 名学生').waitFor();
+      assert.equal(await student.count(),0);
+      assert.equal(await page.getByText('Chapter 100',{exact:true}).count(),0);
+      await page.getByText('51.00%',{exact:true}).first().waitFor();
+      checks.revocation=checks.externalProgress=true;
+    }
     assert.deepEqual(errors,[]);
     return {waitMs,first:rounds.shift(),rounds,checks};
   }catch(error){
