@@ -24,8 +24,7 @@ const writes={
   versions:`insert into home_config_versions(user_id,config_id,hero) select user_id,id,'{}' from home_configs limit 500`,
 };
 const reads={
-  casePage:`select id,title,left(content,160),user_name,user_avatar,created_at,status,is_pinned,
-    jsonb_path_query_array(to_jsonb(tags),'$[0 to 1]') from cases where target_user_id=${owner} order by ${order} limit 10`,
+  casePage:`select id from cases where target_user_id=${owner} order by ${order} limit 10`,
   cases:`select dashboard_cases(${owner},1,10)`,
   casePage500:`select dashboard_cases(${owner},500,10)`,
   activityOrder:`select array_agg(id order by sort_number nulls last,created_at desc,id) from activities where user_id=${owner}`,
@@ -69,8 +68,8 @@ try{
       from generate_series(1,10000) i;
     insert into course_authorizations(course_id,user_id,created_at)
       select ${course},user_id,now()-k*interval '1 day' from users cross join generate_series(1,2) k;
-    insert into cases(target_user_id,title,content,status,is_pinned,created_at)
-      select case when i<=10000 then ${owner} else md5(i::text)::uuid end,'case'||i,repeat('文',256),
+    insert into cases(target_user_id,title,content,tags,status,is_pinned,created_at)
+      select case when i<=10000 then ${owner} else md5(i::text)::uuid end,'case'||i,repeat('文',256),'["test"]',
         case when i%5=0 then 'draft' else 'published' end,i%70=0,now()-i*interval '1 second'
       from generate_series(1,50000) i;
     insert into activities(user_id,sort_number,title)
@@ -80,8 +79,15 @@ try{
     insert into home_config_versions(user_id,config_id,hero)
       select user_id,id,jsonb_build_object('description',repeat('文',256)) from home_configs cross join generate_series(1,3);
   `);
+  report.existing=(await db.query(`select indexdef from pg_indexes where schemaname='public'
+    and tablename in ('cases','activities','users','course_authorizations','home_configs','home_config_versions')
+    order by tablename,indexname`)).rows.map(r=>r.indexdef);
   for (const name of Object.keys(indexes)) assert(writes[name]);
-  for(const mode of ['before','candidate']) {
+  for(const mode of ['before','candidate','selected']) {
+    if(mode==='selected'){
+      for(const name of Object.keys(indexes)) await db.exec('drop index p09_'+name);
+      await db.exec(readFileSync('migration/sql/011_dashboard_indexes.sql','utf8'));
+    }
     if(mode==='candidate') for(const [name,definition] of Object.entries(indexes))
       await db.exec(`create index p09_${name} on ${definition}`);
     for(const table of ['users','home_configs','home_config_versions','course_authorizations','activities','cases'])

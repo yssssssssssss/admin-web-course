@@ -86,6 +86,19 @@ export async function checkDashboardUI(page,base,course){
   const dialogs=dialog=>dialog.accept();
   page.on('dialog',dialogs);
   try{
+    const list=base+'/api/courses/'+course+'/users';
+    const edit=list+'/'+student+'/authorizations';
+    assert.equal((await page.request.get(list+'?pageSize=51')).status(),400);
+    const response=await page.request.get(edit);
+    assert.match(response.headers()['cache-control'],/private, no-store/);
+    const {versions}=await response.json();
+    const grantBody={status:'active',courses:[course,extra],expected:versions};
+    const invalid='00000000-0000-4000-8000-000000009999';
+    assert.equal((await page.request.put(edit,{data:{...grantBody,courses:[course,extra,invalid]}})).status(),403);
+    assert.deepEqual((await (await page.request.get(edit)).json()).versions,versions);
+    assert.equal((await page.request.put(edit,{data:{...grantBody,expected:{[course]:'stale'}}})).status(),409);
+    assert.equal((await page.request.put(edit,{data:{...grantBody,start_date:'2026-02-31'}})).status(),400);
+    assert.equal((await page.request.get(base+'/api/cases/'+invalid)).status(),404);
     await page.goto(base+'/cases');
     await button('末页').click();
     await page.getByText('Case 1',{exact:true}).waitFor();
@@ -127,7 +140,7 @@ export async function checkDashboardUI(page,base,course){
     const old=page.getByText('Version 2',{exact:true}).locator('..');
     await old.getByRole('button',{name:'删除'}).click();
     await page.getByText('Version 2',{exact:true}).waitFor({state:'detached'});
-    return {caseLastPage:true,caseDetail:true,grantSearch:true,batchGrant:true,revoke:true,
+    return {invalidInputsRejected:true,caseLastPage:true,caseDetail:true,grantSearch:true,batchGrant:true,revoke:true,
       activityPicker:true,preview:true,apply:true,save:true,delete:true};
   }finally{
     page.off('dialog',dialogs);

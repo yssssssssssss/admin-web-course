@@ -166,6 +166,13 @@ async function drive(base) {
   const checkDashboard=enabled('dashboard') && db.dashboard;
   if (checkDashboard || values.only==='dashboard') {
     assert(db.progressSQL,'use a P07 or later reference for dashboard comparisons');
+    if(checkDashboard){
+      for(const path of ['cases/list','activity/list','courses/'+course+'/users','home/versions','home/config']){
+        const anonymous=await fetch(base+'/api/'+path);
+        assert.equal(anonymous.status,401,path+' must require a session');
+        await anonymous.arrayBuffer();
+      }
+    }
     await db.configure.dashboard(1000);
     for(const [path,total,size] of [['cases/list',1000,10],['activity/list',500,20],
       ['courses/'+course+'/users',1000,20],['home/versions',3,3]]){

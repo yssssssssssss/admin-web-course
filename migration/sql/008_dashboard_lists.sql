@@ -20,17 +20,23 @@ returns jsonb language plpgsql stable security invoker set search_path=pg_catalo
 declare
   paging jsonb;
   rows_json jsonb;
+  page_ids uuid[];
 begin
   select public.dashboard_page(p_page,p_size,count(*)) into paging
     from public.cases where target_user_id=p_actor;
-  select jsonb_agg(to_jsonb(item)) into rows_json from (
-    select id,title,left(content,160) as content,user_name,user_avatar,created_at,status,is_pinned,
-      jsonb_path_query_array(to_jsonb(tags),'$[0 to 1]') as tags
-    from public.cases where target_user_id=p_actor
+  -- Offset only over keys. Do not detoast bodies or slice tags for skipped rows.
+  page_ids := array(
+    select id from public.cases where target_user_id=p_actor
     order by case when is_pinned then 0 when status='draft' then 1 else 2 end,
       coalesce(pinned_at,created_at) desc nulls last, created_at desc nulls last,id
     limit p_size offset ((paging->>'page')::bigint-1)*p_size
-  ) item;
+  );
+  select jsonb_agg(jsonb_build_object(
+    'id',c.id,'title',c.title,'content',left(c.content,160),'user_name',c.user_name,
+    'user_avatar',c.user_avatar,'created_at',c.created_at,'status',c.status,'is_pinned',c.is_pinned,
+    'tags',jsonb_path_query_array(to_jsonb(c.tags),'$[0 to 1]')
+  ) order by array_position(page_ids,c.id)) into rows_json
+  from public.cases c where c.id=any(page_ids) and c.target_user_id=p_actor;
   return jsonb_build_object('pagination',paging,'data',coalesce(rows_json,'[]'::jsonb));
 end;
 $$;
