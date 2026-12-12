@@ -5,6 +5,8 @@ import { SessionUser, SESSION_COOKIE_NAME } from '@/lib/session';
 import { getMiniAppConfig, hasScanLoginApiUrlConflict } from '@/lib/miniapp-config';
 import { getSupabaseServiceClient } from '@/lib/supabase';
 
+const headers = { 'Cache-Control': 'private, no-store' };
+
 export async function GET(request: NextRequest) {
     const scene = request.nextUrl.searchParams.get('scene');
     const appId = request.nextUrl.searchParams.get('appId') || 'app1';
@@ -34,7 +36,10 @@ export async function GET(request: NextRequest) {
             allowLegacyFallback
         });
         // 如果用户已确认登录
-        if ((result.status === 'confirmed' || result.status === 'success') && result.user) {
+        if (result.status === 'success' || (result.status === 'confirmed' && result.user)) {
+            if (!result.user?.userId) {
+                return NextResponse.json({ error: '扫码登录未返回用户' }, { status: 502, headers });
+            }
             const { data: storedUser, error } = await getSupabaseServiceClient()
                 .from('users')
                 .select('user_id, user_name, app_id, avatar_url, phone')
@@ -90,7 +95,7 @@ export async function GET(request: NextRequest) {
                     wechatAppId: config.appId,
                     appName: config.name,
                 }
-            });
+            }, { headers });
 
             // 设置 JWT cookie
             response.cookies.set('admin_jwt', token, {
@@ -110,7 +115,7 @@ export async function GET(request: NextRequest) {
         return NextResponse.json({
             status: result.status,
             message: result.message,
-        });
+        }, { headers });
     } catch (error) {
         console.error('查询状态失败:', error);
         return NextResponse.json(

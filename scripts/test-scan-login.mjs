@@ -4,7 +4,7 @@ import {NextRequest} from 'next/server.js';
 import {load} from './support/load.mjs';
 
 // Exercise the real QR route and config. Only time and upstream HTTP are simulated.
-function login({token, image} = {}) {
+function login({token, image, expiresIn = 300} = {}) {
   let now = 1_800_000_000_000;
   const env = {};
   for (const [index, app] of ['alpha', 'beta', 'alpha'].entries()) {
@@ -20,7 +20,7 @@ function login({token, image} = {}) {
       const {miniAppId, wechatAppId} = JSON.parse(options.body);
       const scene = miniAppId + '-' + scenes.length;
       scenes.push({scene, wechatAppId});
-      return Response.json({success: true, scene, expiresIn: 300});
+      return Response.json({success: true, scene, expiresIn});
     }
     assert.equal(url.origin, 'https://api.weixin.qq.com');
     if (url.pathname === '/cgi-bin/token') {
@@ -44,7 +44,7 @@ function login({token, image} = {}) {
   }, env, globals);
   const qr = async (app = 'app1') => {
     const response = await GET(new NextRequest('https://admin.invalid/api/auth/wechat/qrcode?appId=' + app));
-    return {status: response.status, data: await response.json()};
+    return {status: response.status, data: await response.json(), cache: response.headers.get('cache-control')};
   };
   return {qr, tokens, codes, scenes, advance(ms) {now += ms;}};
 }
@@ -145,4 +145,32 @@ test('invalid credentials, HTTP failures and transport errors cannot poison the 
   assert.equal((await qr()).status, 200);
   assert.equal(tokens.length, 4);
   assert.equal(codes.length, 1);
+});
+
+test('QR generation spends the scene lifetime and cannot extend an expired login attempt', async () => {
+  let duration = 6000;
+  const fixture = login({expiresIn: '20', image: () => { fixture.advance(duration); }});
+  const first = await fixture.qr();
+  assert.equal(first.data.expiresIn, 14);
+  assert.match(first.cache, /no-store/);
+  duration = 20500;
+  const late = await fixture.qr();
+  assert.equal(late.status, 410);
+  assert(!late.data.qrCodeImage);
+  const expired = login({expiresIn: '0'});
+  assert.equal((await expired.qr()).status, 410);
+  assert.equal(expired.codes.length, 0);
+});
+
+test('expired status over HTTP 410 is terminal and never falls back to another query', async () => {
+  const calls = [];
+  const api = load('lib/wechat.ts', {}, {}, {AbortSignal, URLSearchParams, fetch: async (url, init) => {
+    calls.push({url, cache: init.cache});
+    return Response.json({success: false, status: 'expired'}, {status: 410});
+  }});
+  const result = await api.checkLoginStatus('abc+&', 'https://scan.invalid', {meta: {miniAppId: 'app1'}});
+  assert.equal(result.status, 'expired');
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].cache, 'no-store');
+  assert.equal(new URL(calls[0].url).searchParams.get('scene'), 'abc+&');
 });

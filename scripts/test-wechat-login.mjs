@@ -72,7 +72,13 @@ async function main() {
   assert.equal(response.headers.has('set-cookie'), false);
   const before = queries;
   upstream = { status: 'pending' };
-  assert.equal((await request()).status, 200);
+  response = await request();
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get('cache-control') ?? '', /no-store/);
+  upstream = { status: 'success' };
+  response = await request();
+  assert.equal(response.headers.has('set-cookie'), false);
+  assert.notEqual((await response.json()).status, 'success', 'no redirect without a validated session');
   assert.equal(queries, before, 'pending polls do not query the database');
 
   const sample = fs.readFileSync(path.join(root, '.env.example'), 'utf8');

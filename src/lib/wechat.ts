@@ -179,11 +179,9 @@ export async function createLoginScene(
 
       const sceneRaw = data.scene;
       const scene = typeof sceneRaw === 'string' ? sceneRaw : String(sceneRaw || '');
-      const expiresInRaw = data.expiresIn;
-      const expiresIn = typeof expiresInRaw === 'number' ? expiresInRaw : Number(expiresInRaw) || 300;
+      const expiresIn = Number(data.expiresIn ?? 300);
       if (!scene) return { ok: false, message: '缺少 scene' };
-
-      return { ok: true, scene, expiresIn };
+      return { ok: true, scene, expiresIn: Number.isFinite(expiresIn) ? expiresIn : 0 };
     };
 
     const first = await requestOnce(meta);
@@ -232,10 +230,13 @@ export async function checkLoginStatus(
       if (requestMeta?.wechatAppId) query.set('wechatAppId', requestMeta.wechatAppId);
 
       const res = await fetch(`${apiUrl}/api/scan-login/status?${query.toString()}`, {
-        signal: AbortSignal.timeout(10000),
+        cache: 'no-store', signal: AbortSignal.timeout(10000),
       });
       const raw = await parseJsonIfPossible(res);
       const data = isObjectRecord(raw) ? raw : null;
+      if (res.status === 410 || data?.status === 'expired') {
+        return { ok: true, data: { success: true, status: 'expired', message: '二维码已过期' } };
+      }
       if (!res.ok) {
         const message = (data ? readErrorMessage(data) : undefined) || `HTTP ${res.status}`;
         return { ok: false, message };
@@ -255,9 +256,6 @@ export async function checkLoginStatus(
     }
 
     const failureMessage = (data ? readErrorMessage(data) : undefined) || (!first.ok ? first.message : '查询失败');
-    const failureStatus = data?.status as unknown;
-    if (failureStatus === 'expired') return { status: 'expired', message: failureMessage };
-
     if (meta && allowLegacyFallback) {
       const second = await requestOnce(undefined);
       const data2 = second.ok ? second.data : null;
@@ -270,8 +268,6 @@ export async function checkLoginStatus(
       }
       const failureMessage2 =
         (data2 ? readErrorMessage(data2) : undefined) || (!second.ok ? second.message : '查询失败');
-      const failureStatus2 = data2?.status as unknown;
-      if (failureStatus2 === 'expired') return { status: 'expired', message: failureMessage2 };
       return { status: 'pending', message: failureMessage2 };
     }
 

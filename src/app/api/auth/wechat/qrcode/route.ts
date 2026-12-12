@@ -2,6 +2,10 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createLoginScene, generateMiniProgramQRCodeVerbose, isWeChatConfigured } from '@/lib/wechat';
 import { getMiniAppConfig, hasScanLoginApiUrlConflict } from '@/lib/miniapp-config';
 
+function expired() {
+    return NextResponse.json({ error: '二维码已过期，请重新获取' }, { status: 410 });
+}
+
 export async function GET(request: NextRequest) {
     // 获取小程序 ID 参数
     const appId = request.nextUrl.searchParams.get('appId') || 'app1';
@@ -39,6 +43,8 @@ export async function GET(request: NextRequest) {
         }
 
         const { scene, expiresIn } = sceneResult;
+        if (expiresIn <= 0) return expired();
+        const deadline = Date.now() + expiresIn * 1000;
 
         // 2. 生成小程序码
         const qrCodeResult = await generateMiniProgramQRCodeVerbose(scene, config);
@@ -51,15 +57,17 @@ export async function GET(request: NextRequest) {
 
         // 3. 返回 base64 编码的图片
         const base64Image = `data:image/png;base64,${qrCodeResult.buffer!.toString('base64')}`;
+        const remaining = Math.ceil((deadline - Date.now()) / 1000);
+        if (remaining <= 0) return expired();
 
         return NextResponse.json({
             success: true,
             qrCodeImage: base64Image,
             scene,
-            expiresIn,
+            expiresIn: remaining,
             appName: config.name, // 返回小程序名称
             appId: config.appId    // 返回小程序 APPID
-        });
+        }, { headers: { 'Cache-Control': 'private, no-store' } });
     } catch (error) {
         console.error('生成二维码失败:', error);
         return NextResponse.json(
