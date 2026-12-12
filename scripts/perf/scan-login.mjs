@@ -11,7 +11,14 @@ export function configure(env,file,owner) {
   }
 }
 
-export function checkUpstream(report,counts,baseline){
+export function checkUpstream(report,all,baseline){
+  const counts=all.api;
+  assert.equal(all.errors,0);
+  if(!baseline){
+    assert.equal(all.checks-counts.checks,2);
+    assert.equal(all.codes-counts.codes,2);
+    assert.deepEqual(all.tokens,counts.tokens);
+  }
   const total=report.coldConcurrency+report.warmMs.length+report.mixedConcurrency;
   assert.equal(counts.errors,0);
   assert.equal(counts.scenes,total);
@@ -54,7 +61,32 @@ export async function measure({browser,base,samples,baseline}){
     }
   }
   const ui=await checkPage(browser,base,baseline);
+  if(!baseline) ui.session=await checkSession(browser,base);
   return {coldConcurrency,warmMs,mixedConcurrency,validatedSession:true,wrongAppRejected:true,ui};
+}
+
+// Use real browser requests, status route, database double and session cookie.
+async function checkSession(browser,base){
+  const page=await browser.newPage({serviceWorkers:'block'});
+  page.setDefaultTimeout(7000);
+  try{
+    const status=[];
+    page.on('response',response=>{
+      if(new URL(response.url()).pathname==='/api/auth/wechat/status') status.push(response.status());
+    });
+    await page.goto(base+'/login');
+    const selector=page.getByRole('combobox');
+    await selector.selectOption('app2');
+    await page.getByAltText('小程序码').evaluate(image=>image.decode());
+    await page.getByText('用户所属小程序不匹配').waitFor();
+    assert(!(await page.context().cookies()).some(c=>c.name==='admin_jwt'));
+    await selector.selectOption('app1');
+    await page.waitForURL(base+'/home');
+    await page.getByRole('heading',{name:'官网参数配置'}).waitFor();
+    assert((await page.context().cookies()).some(c=>c.name==='admin_jwt' && c.httpOnly));
+    assert.deepEqual(status,[403,200]);
+    return {status,redirected:true,httpOnly:true};
+  }finally{await page.close();}
 }
 
 // Control upstream response time and document visibility independently of real

@@ -32,6 +32,8 @@ globalThis.fetch = async (input, options = {}) => {
       const app = apps.get(params.get('miniAppId'));
       if (!app || app!==params.get('wechatAppId') || scenes.get(params.get('scene'))!==app) return invalid();
       metrics.checks++;
+      // Keep the fixed API workload separate from browser login checks.
+      if(metrics.checks===2) metrics.api=structuredClone(metrics);
       return Response.json({success:true,status:'confirmed',user:{userId:process.env.PERF_SCAN_USER,appId:app}});
     }
   }

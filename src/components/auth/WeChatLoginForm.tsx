@@ -102,6 +102,11 @@ function ScanAttempt({ appId, refresh }: { appId: string; refresh: () => void })
                 const data = await response.json();
                 if (signal.aborted || !updateRemaining()) return;
                 if (response.status === 410 || data.status === 'expired') return expire();
+                if ([400, 401, 403].includes(response.status)) {
+                    stop();
+                    setError(data.error || '扫码登录失败，请重新获取二维码');
+                    return;
+                }
                 if (response.ok && data.status === 'success' && data.user) {
                     stop();
                     setStatus('success');
