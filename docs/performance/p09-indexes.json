@@ -1,0 +1,494 @@
+{
+  "database": "postgres (PostgreSQL) 17.12",
+  "repeats": 20,
+  "insertsPerSample": 500,
+  "indexes": {
+    "cases": "cases(target_user_id,(case when is_pinned then 0 when status='draft' then 1 else 2 end),(coalesce(pinned_at,created_at)) desc nulls last,created_at desc nulls last,id)",
+    "activities": "activities(user_id,sort_number,created_at desc,id)",
+    "grants": "course_authorizations(course_id,user_id,created_at desc nulls last,id desc)",
+    "versions": "home_config_versions(user_id,config_id,created_at desc nulls last,id desc)"
+  },
+  "existing": [
+    "CREATE UNIQUE INDEX activities_pkey ON public.activities USING btree (id)",
+    "CREATE UNIQUE INDEX cases_pkey ON public.cases USING btree (id)",
+    "CREATE INDEX course_authorizations_course_id_idx ON public.course_authorizations USING btree (course_id)",
+    "CREATE INDEX course_authorizations_end_date_idx ON public.course_authorizations USING btree (end_date)",
+    "CREATE UNIQUE INDEX course_authorizations_pkey ON public.course_authorizations USING btree (id)",
+    "CREATE INDEX course_authorizations_status_idx ON public.course_authorizations USING btree (status)",
+    "CREATE INDEX course_authorizations_user_id_idx ON public.course_authorizations USING btree (user_id)",
+    "CREATE UNIQUE INDEX home_config_versions_pkey ON public.home_config_versions USING btree (id)",
+    "CREATE UNIQUE INDEX home_configs_pkey ON public.home_configs USING btree (id)",
+    "CREATE UNIQUE INDEX home_owner_fixture ON public.home_configs USING btree (user_id)",
+    "CREATE UNIQUE INDEX users_pkey ON public.users USING btree (user_id)"
+  ],
+  "before": {
+    "reads": {
+      "casePage": {
+        "nodes": [
+          "Limit",
+          "Sort",
+          "Seq Scan"
+        ],
+        "blocks": 5556,
+        "p50": 3.861,
+        "p95": 6.094
+      },
+      "cases": {
+        "nodes": [
+          "Result"
+        ],
+        "blocks": 11316,
+        "p50": 7.917,
+        "p95": 10.765
+      },
+      "casePage500": {
+        "nodes": [
+          "Result"
+        ],
+        "blocks": 11132,
+        "p50": 9.424,
+        "p95": 12.99
+      },
+      "activityOrder": {
+        "nodes": [
+          "Aggregate",
+          "Sort",
+          "Seq Scan"
+        ],
+        "blocks": 247,
+        "p50": 0.481,
+        "p95": 0.506
+      },
+      "activities": {
+        "nodes": [
+          "Result"
+        ],
+        "blocks": 449,
+        "p50": 1.074,
+        "p95": 1.123
+      },
+      "latest": {
+        "nodes": [
+          "Unique",
+          "Sort",
+          "Seq Scan"
+        ],
+        "blocks": 247,
+        "p50": 2.929,
+        "p95": 2.996
+      },
+      "grants": {
+        "nodes": [
+          "Result"
+        ],
+        "blocks": 588,
+        "p50": 4.666,
+        "p95": 4.882
+      },
+      "chinese1": {
+        "nodes": [
+          "Result"
+        ],
+        "blocks": 463,
+        "p50": 3.773,
+        "p95": 3.981
+      },
+      "chinese2": {
+        "nodes": [
+          "Result"
+        ],
+        "blocks": 463,
+        "p50": 3.819,
+        "p95": 3.968
+      },
+      "chinese3": {
+        "nodes": [
+          "Result"
+        ],
+        "blocks": 463,
+        "p50": 3.748,
+        "p95": 4.024
+      },
+      "phone": {
+        "nodes": [
+          "Result"
+        ],
+        "blocks": 409,
+        "p50": 3.642,
+        "p95": 3.896
+      },
+      "versionLookup": {
+        "nodes": [
+          "Sort",
+          "Seq Scan"
+        ],
+        "blocks": 3334,
+        "p50": 1.886,
+        "p95": 3.15
+      },
+      "versions": {
+        "nodes": [
+          "Result"
+        ],
+        "blocks": 3377,
+        "p50": 2.002,
+        "p95": 3.137
+      }
+    },
+    "writes": {
+      "cases": {
+        "nodes": [
+          "ModifyTable",
+          "Function Scan"
+        ],
+        "blocks": 1623,
+        "p50": 1.25,
+        "p95": 1.394
+      },
+      "activities": {
+        "nodes": [
+          "ModifyTable",
+          "Function Scan"
+        ],
+        "blocks": 1531,
+        "p50": 0.87,
+        "p95": 1.011
+      },
+      "grants": {
+        "nodes": [
+          "ModifyTable",
+          "Subquery Scan",
+          "Limit",
+          "Seq Scan"
+        ],
+        "blocks": 5542,
+        "p50": 2.916,
+        "p95": 2.999
+      },
+      "versions": {
+        "nodes": [
+          "ModifyTable",
+          "Subquery Scan",
+          "Limit",
+          "Seq Scan"
+        ],
+        "blocks": 3006,
+        "p50": 1.642,
+        "p95": 1.778
+      }
+    }
+  },
+  "candidate": {
+    "reads": {
+      "casePage": {
+        "nodes": [
+          "Limit",
+          "Index Scan p09_cases"
+        ],
+        "blocks": 13,
+        "p50": 0.004,
+        "p95": 0.006
+      },
+      "cases": {
+        "nodes": [
+          "Result"
+        ],
+        "blocks": 239,
+        "p50": 0.676,
+        "p95": 0.692
+      },
+      "casePage500": {
+        "nodes": [
+          "Result"
+        ],
+        "blocks": 1899,
+        "p50": 1.082,
+        "p95": 1.193
+      },
+      "activityOrder": {
+        "nodes": [
+          "Aggregate",
+          "Index Only Scan p09_activities"
+        ],
+        "blocks": 19,
+        "p50": 0.099,
+        "p95": 0.113
+      },
+      "activities": {
+        "nodes": [
+          "Result"
+        ],
+        "blocks": 100,
+        "p50": 0.872,
+        "p95": 0.914
+      },
+      "latest": {
+        "nodes": [
+          "Result",
+          "Unique",
+          "Index Only Scan p09_grants"
+        ],
+        "blocks": 190,
+        "p50": 1.205,
+        "p95": 1.243
+      },
+      "grants": {
+        "nodes": [
+          "Result"
+        ],
+        "blocks": 443,
+        "p50": 2.991,
+        "p95": 3.09
+      },
+      "chinese1": {
+        "nodes": [
+          "Result"
+        ],
+        "blocks": 406,
+        "p50": 2.154,
+        "p95": 2.271
+      },
+      "chinese2": {
+        "nodes": [
+          "Result"
+        ],
+        "blocks": 406,
+        "p50": 2.149,
+        "p95": 2.279
+      },
+      "chinese3": {
+        "nodes": [
+          "Result"
+        ],
+        "blocks": 406,
+        "p50": 2.196,
+        "p95": 2.278
+      },
+      "phone": {
+        "nodes": [
+          "Result"
+        ],
+        "blocks": 352,
+        "p50": 2.151,
+        "p95": 2.226
+      },
+      "versionLookup": {
+        "nodes": [
+          "Sort",
+          "Bitmap Heap Scan",
+          "Bitmap Index Scan p09_versions"
+        ],
+        "blocks": 6,
+        "p50": 0.004,
+        "p95": 0.005
+      },
+      "versions": {
+        "nodes": [
+          "Result"
+        ],
+        "blocks": 32,
+        "p50": 0.042,
+        "p95": 0.049
+      }
+    },
+    "writes": {
+      "cases": {
+        "nodes": [
+          "ModifyTable",
+          "Function Scan"
+        ],
+        "blocks": 3137,
+        "p50": 1.628,
+        "p95": 1.808
+      },
+      "activities": {
+        "nodes": [
+          "ModifyTable",
+          "Function Scan"
+        ],
+        "blocks": 2539,
+        "p50": 1.124,
+        "p95": 1.496
+      },
+      "grants": {
+        "nodes": [
+          "ModifyTable",
+          "Subquery Scan",
+          "Limit",
+          "Seq Scan"
+        ],
+        "blocks": 7033,
+        "p50": 3.19,
+        "p95": 3.566
+      },
+      "versions": {
+        "nodes": [
+          "ModifyTable",
+          "Subquery Scan",
+          "Limit",
+          "Seq Scan"
+        ],
+        "blocks": 4507,
+        "p50": 1.984,
+        "p95": 2.609
+      }
+    }
+  },
+  "selected": {
+    "reads": {
+      "casePage": {
+        "nodes": [
+          "Limit",
+          "Index Scan p09_cases"
+        ],
+        "blocks": 13,
+        "p50": 0.004,
+        "p95": 0.005
+      },
+      "cases": {
+        "nodes": [
+          "Result"
+        ],
+        "blocks": 239,
+        "p50": 0.646,
+        "p95": 0.677
+      },
+      "casePage500": {
+        "nodes": [
+          "Result"
+        ],
+        "blocks": 1899,
+        "p50": 1.082,
+        "p95": 1.277
+      },
+      "activityOrder": {
+        "nodes": [
+          "Aggregate",
+          "Sort",
+          "Seq Scan"
+        ],
+        "blocks": 247,
+        "p50": 0.491,
+        "p95": 0.514
+      },
+      "activities": {
+        "nodes": [
+          "Result"
+        ],
+        "blocks": 338,
+        "p50": 1.084,
+        "p95": 1.147
+      },
+      "latest": {
+        "nodes": [
+          "Result",
+          "Unique",
+          "Index Only Scan p09_grants"
+        ],
+        "blocks": 190,
+        "p50": 1.222,
+        "p95": 1.258
+      },
+      "grants": {
+        "nodes": [
+          "Result"
+        ],
+        "blocks": 441,
+        "p50": 3.021,
+        "p95": 3.226
+      },
+      "chinese1": {
+        "nodes": [
+          "Result"
+        ],
+        "blocks": 406,
+        "p50": 2.159,
+        "p95": 2.23
+      },
+      "chinese2": {
+        "nodes": [
+          "Result"
+        ],
+        "blocks": 406,
+        "p50": 2.177,
+        "p95": 2.343
+      },
+      "chinese3": {
+        "nodes": [
+          "Result"
+        ],
+        "blocks": 406,
+        "p50": 2.231,
+        "p95": 2.286
+      },
+      "phone": {
+        "nodes": [
+          "Result"
+        ],
+        "blocks": 352,
+        "p50": 2.076,
+        "p95": 2.177
+      },
+      "versionLookup": {
+        "nodes": [
+          "Sort",
+          "Bitmap Heap Scan",
+          "Bitmap Index Scan p09_versions"
+        ],
+        "blocks": 6,
+        "p50": 0.004,
+        "p95": 0.004
+      },
+      "versions": {
+        "nodes": [
+          "Result"
+        ],
+        "blocks": 34,
+        "p50": 0.042,
+        "p95": 0.058
+      }
+    },
+    "writes": {
+      "cases": {
+        "nodes": [
+          "ModifyTable",
+          "Function Scan"
+        ],
+        "blocks": 3135,
+        "p50": 1.596,
+        "p95": 1.766
+      },
+      "activities": {
+        "nodes": [
+          "ModifyTable",
+          "Function Scan"
+        ],
+        "blocks": 1523,
+        "p50": 0.82,
+        "p95": 0.898
+      },
+      "grants": {
+        "nodes": [
+          "ModifyTable",
+          "Subquery Scan",
+          "Limit",
+          "Seq Scan"
+        ],
+        "blocks": 7033,
+        "p50": 3.223,
+        "p95": 3.665
+      },
+      "versions": {
+        "nodes": [
+          "ModifyTable",
+          "Subquery Scan",
+          "Limit",
+          "Seq Scan"
+        ],
+        "blocks": 4507,
+        "p50": 1.981,
+        "p95": 2.62
+      }
+    }
+  }
+}

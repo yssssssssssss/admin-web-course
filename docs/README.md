@@ -156,12 +156,14 @@ src/
 
 ## API接口文档
 
+案例、活动、授权管理列表使用从 1 起算的 `page` 和 `pageSize`（最大 50）。响应提供 `data` 数组和 `pagination`，其中包含 `page`、`pageSize`、`total` 和 `totalPages`。页码超过末页时返回最后一页。接口仅对当前登录账号可见。升级前请核对 [P09 迁移、调用方兼容和回退说明](./performance/P09.md)。
+
 ### 活动相关 API
-- `GET /api/activity/list` - 获取活动列表
-- `POST /api/activity/create` - 创建活动
-- `PUT /api/activity/update/[id]` - 更新活动
-- `DELETE /api/activity/delete/[id]` - 删除活动
-- `POST /api/activity/sort` - 活动排序
+- `GET /api/activity/list` 默认每页 20 条，`published=1` 仅查询已发布活动。完整列表的 `version` 用于移动操作。
+- `POST /api/activity/create` 在当前账号的全部活动末尾追加。
+- `POST /api/activity/update/[id]` 更新内容。排序请使用专用接口。
+- `POST /api/activity/delete/[id]` 删除当前账号的活动及关联详情。
+- `POST /api/activity/sort` 提交 `id`、绝对序号 `rank`、`version` 和 `pageSize`，成功直接返回目标页，冲突返回 409。兼容旧客户端的完整顺序与原序号快照。
 - `GET /api/activity/community` - 获取社区活动列表
 - `GET /api/activity/community/[id]` - 获取单个社区活动
 - `POST /api/activity/community` - 创建社区活动
@@ -174,7 +176,8 @@ src/
 - `GET /api/auth/me` - 获取当前用户信息
 
 ### 案例相关 API
-- `GET /api/cases/list` - 获取案例列表
+- `GET /api/cases/list` 默认每页 10 条摘要，置顶优先，未置顶中待审核优先。
+- `GET /api/cases/[id]` 读取当前账号案例的完整编辑内容。
 - `POST /api/cases/create` - 创建案例
 - `PUT /api/cases/update/[id]` - 更新案例
 - `DELETE /api/cases/delete/[id]` - 删除案例
@@ -198,10 +201,13 @@ src/
 - `GET /api/courses/[courseId]` - 获取单个课程信息
 - `GET /api/courses/[courseId]/chapters` - 获取课程章节
 - `GET /api/courses/[courseId]/chapters_category` - 获取课程章节分类
-- `GET /api/courses/[courseId]/users` - 获取课程用户列表
+- `GET /api/courses/[courseId]/users` 返回当前小程序的授权管理分页对象，每页默认 20 人，`q` 按姓名或手机号片段查询。以最新记录显示授权状态。
+- `POST /api/courses/[courseId]/users` 提交 `user_id` 添加未授权学员。成功返回 `success` 和 `count`，重复添加返回 409。
 - `POST /api/courses/[courseId]/chapters/[chapterId]` - 更新章节信息
 - `POST /api/courses/[courseId]/chapters/[chapterId]/transcode` - 视频转码
-- `POST /api/courses/[courseId]/users/[userId]/authorizations` - 更新用户授权
+- `GET /api/courses/[courseId]/users/[userId]/authorizations` 获取当前账号可管理的课程授权快照 `versions`。
+- `PUT /api/courses/[courseId]/users/[userId]/authorizations` 提交 `courses`、`expected`、`status`、`start_date`、`end_date`。课程数组须包含当前课程，`expected` 按所选课程 ID 传快照值，原先无记录时传 `null`。多课程仅支持 `active`，部分无权限或快照过期时整批失败。撤销使用 `revoked`。
+- `DELETE /api/courses/[courseId]/users/[userId]/authorizations` 删除该学员在当前课程的所有授权记录，页面使用 `If-Match` 防止并发覆盖。
 
 ### 下载相关 API
 - `GET /api/download?fileId=...` 校验登录、课程及小程序归属后跳转至有效期 300 秒的 VOD MP4 地址。旧 `url` 必须精确命中已登记章节，并匹配腾讯云返回的资源。自定义文件名不再透传，下载行为由 CDN 的响应头控制。
@@ -221,7 +227,11 @@ src/
 
 ### 首页配置相关 API
 - `GET /api/home/config` - 获取首页配置
-- `GET /api/home/versions` - 获取首页配置版本
+- `POST /api/home/config` 保存编辑器的 `config` 并切换到新版本，最近 3 个版本保留。
+- `GET /api/home/versions` 只返回版本 ID、备注和创建时间。通过 `GET /api/home/versions/[id]` 按需预览。
+- `POST /api/home/versions` 用 `config` 和 `note` 创建具名版本。
+- `POST /api/home/versions/[id]/apply` 直接切换当前版本并返回对应配置。通过 `POST /api/home/versions/[id]/delete` 删除非当前版本。
+- 首页写入请求携带 `expectedVersion`，首次保存为 `null`。并发冲突返回 409。成功时读取 `versionId` 和 `versions` 刷新页面。
 
 ### 腾讯云相关 API
 - `POST /api/tencent/apply-upload` - 申请上传
