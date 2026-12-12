@@ -29,7 +29,9 @@ export async function POST(request: NextRequest, { params }: Params) {
     }
     
     // 调用服务层更新活动
-    const updated = await updateActivity(resolved.id, body);
+    delete body.user_id;
+    delete body.id;
+    const updated = await updateActivity(session.userId, resolved.id, body);
     
     // 记录成功日志
     console.log("[ACTIVITY UPDATE] Success, updated activity:", resolved.id);

@@ -51,7 +51,8 @@ export function ActivityManager() {
   // 移除旧的error状态，使用统一的toast提示系统
   // const [error, setError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const [dragIndex, setDragIndex] = useState<number | null>(null);
+  const dragIndex = useRef<number | null>(null);
+  const ordering = useRef(false);
   
   // Quill编辑器相关状态
   const [communityDetail, setCommunityDetail] = useState<CommunityDetail>({
@@ -139,7 +140,9 @@ export function ActivityManager() {
     setSaving(true);
     try {
       // 处理新建活动的情况，计算排序序号
-      let submitForm = form;
+      // Editing a title must not restore the order from when the form opened.
+      let submitForm = { ...form };
+      delete submitForm.sort_number;
       if (!form.id) {
         // 计算新活动的排序序号：现有活动序号最大值加一
         const maxSortNumber = list.length > 0 ? Math.max(...list.map(item => item.sort_number || 0)) : 0;
@@ -747,7 +750,7 @@ export function ActivityManager() {
 
   const handleDelete = async (id?: string) => {
     if (!id) return;
-    if (!confirm("确认删除该活动？")) return;
+    if (saving || ordering.current || !confirm("确认删除该活动？")) return;
     try {
       const res = await fetch(`/api/activity/delete/${id}`, { method: "POST" });
       if (!res.ok) throw new Error("删除失败");
@@ -1303,6 +1306,7 @@ export function ActivityManager() {
       });
       if (!res.ok) throw new Error("保存排序失败");
     } catch (err) {
+      await fetchList();
       const errorMessage = err instanceof Error ? err.message : "保存排序失败";
       showToast(errorMessage, 'error');
     } finally {
@@ -1319,44 +1323,44 @@ export function ActivityManager() {
   };
 
   const onSortInputBlur = (id: string, currentVal: number | null | undefined) => {
-    if (typeof currentVal !== "number" || !Number.isInteger(currentVal) || currentVal < 1) return;
+    if (typeof currentVal !== "number" || !Number.isInteger(currentVal) || currentVal < 1) {
+      void fetchList();
+      return;
+    }
     void updateItemSortNumber(id, currentVal);
   };
 
-  const persistSort = async (ordered: Activity[]) => {
+  const handleDropAt = async (targetIndex: number) => {
+    const from = dragIndex.current;
+    dragIndex.current = null;
+    if (saving || ordering.current || from === null || from === targetIndex || !list[from]) return;
+
+    const next = [...list];
+    const [moved] = next.splice(from, 1);
+    next.splice(targetIndex, 0, moved);
+    const expected = Object.fromEntries(list.map(item => [item.id, item.sort_number ?? null]));
+    ordering.current = true;
+    setSaving(true);
+    setList(next.map((item, index) => item.sort_number === index + 1
+      ? item : { ...item, sort_number: index + 1 }));
     try {
-      setSaving(true);
-      // 发送完整的活动数据，包含更新后的sort_number
-      for (const item of ordered) {
-        if (item.id) {
-          await updateItemSortNumber(item.id, item.sort_number || 0);
-        }
-      }
-      // 排序保存完成后刷新列表
-      await fetchList();
+      const res = await fetch("/api/activity/sort", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids: next.map(item => item.id), expected }),
+      });
+      const result = await res.json();
+      if (!res.ok || result.success !== true) throw new Error(result.error || "保存排序失败");
+      showToast("排序已保存", "success");
     } catch (err) {
-      const errorMessage = err instanceof Error ? err.message : "保存排序失败";
-      showToast(errorMessage, 'error');
+      setList(list);
+      // Another editor may have committed, or our response may have been lost.
+      await fetchList();
+      showToast(err instanceof Error ? err.message : "保存排序失败", "error");
     } finally {
+      ordering.current = false;
       setSaving(false);
     }
-  };
-
-  const handleDropAt = async (targetIndex: number) => {
-    if (dragIndex === null || dragIndex === targetIndex) return;
-    const next = [...list];
-    const [moved] = next.splice(dragIndex, 1);
-    next.splice(targetIndex, 0, moved);
-    
-    // 更新每个活动的sort_number
-    const updatedList = next.map((item, index) => ({
-      ...item,
-      sort_number: index + 1
-    }));
-    
-    setList(updatedList);
-    setDragIndex(null);
-    await persistSort(updatedList);
   };
 
   return (
@@ -1392,10 +1396,11 @@ export function ActivityManager() {
                     borderColor: 'rgba(59, 130, 246, 0.5) !important',
                     boxShadow: '0 10px 15px -3px rgba(59, 130, 246, 0.1) !important'
                   } : {}}
-                  draggable
-                  onDragStart={() => setDragIndex(idx)}
+                  draggable={!saving}
+                  onDragStart={() => { dragIndex.current = idx; }}
+                  onDragEnd={() => { dragIndex.current = null; }}
                   onDragOver={(e) => e.preventDefault()}
-                  onDrop={() => handleDropAt(idx)}
+                  onDrop={e => { e.preventDefault(); void handleDropAt(idx); }}
                   onClick={() => handleEdit(item)}
                 >
                   {/* 序号输入 */}
@@ -1411,6 +1416,7 @@ export function ActivityManager() {
                       onFocus={(e) => e.stopPropagation()}
                       placeholder="#"
                       title="排序序号"
+                      disabled={saving}
                     />
                   </div>
 

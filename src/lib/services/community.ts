@@ -64,7 +64,7 @@ export const createActivity = async (payload: Activity) => {
   return data as Activity;
 };
 
-export const updateActivity = async (id: string, payload: Partial<Activity>) => {
+export const updateActivity = async (userId: string, id: string, payload: Partial<Activity>) => {
   // 参数验证
   if (!id || typeof id !== "string") {
     throw new Error("更新活动失败: 活动ID不能为空");
@@ -83,7 +83,7 @@ export const updateActivity = async (id: string, payload: Partial<Activity>) => 
   console.log(`[COMMUNITY SERVICE] Updating activity ${id} with data:`, JSON.stringify(payload, null, 2));
   
   const supabase = getSupabaseServiceClient();
-  const { data, error } = await supabase.from(table).update(payload).eq("id", id).select("*").single();
+  const { data, error } = await supabase.from(table).update(payload).eq("id", id).eq("user_id", userId).select("*").single();
   
   if (error) {
     console.error(`[COMMUNITY SERVICE] Update activity error:`, error);
@@ -123,12 +123,13 @@ export const deleteActivity = async (id: string) => {
   }
 };
 
-export const updateActivitySortOrder = async (ids: string[]) => {
-  const supabase = getSupabaseServiceClient();
-  const updates = ids.map((id, index) => ({ id, sort_number: index + 1 }));
-  const { error } = await supabase
-    .from(table)
-    .upsert(updates, { onConflict: "id" });
-  if (error) throw new Error(`更新排序失败: ${error.message}`);
-  return true;
-};
+export async function updateActivitySortOrder(
+  userId: string, ids: string[], expected: Record<string, unknown>,
+) {
+  const { data, error } = await getSupabaseServiceClient().rpc('save_activity_order', {
+    p_actor: userId, p_ids: ids, p_expected: expected,
+  });
+  if (error?.code === 'P0409') return { conflict: true } as const;
+  if (error || typeof data !== 'number') throw new Error('保存活动顺序失败');
+  return { conflict: false, changed: data } as const;
+}
