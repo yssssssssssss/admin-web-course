@@ -180,6 +180,19 @@ try {
     if (await fetch(base+'/login').then(r=>r.ok).catch(()=>false)) break;
     await delay(100);
   }
+  // Loading these routes also exercises traced server dependencies. Credentials
+  // are intentionally absent. No external upload, callback or VOD request.
+  for (const [route,method,status] of [
+    ['/KEWAY.png','GET',200],
+    ['/api/wechat/component/status','GET',401],
+    ['/api/uploads/cos','POST',401],
+    ['/api/tencent/media-info','GET',401],
+    ['/api/tencent/callback','POST',503],
+  ]) {
+    const res = await fetch(base+route, {method});
+    await res.arrayBuffer();
+    assert.equal(res.status,status,route);
+  }
   await drive(base);
   app.kill('SIGTERM');
   await once(app,'exit');
