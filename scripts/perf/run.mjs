@@ -22,11 +22,11 @@ import {fixture, owner, course} from './fixture.mjs';
 
 const {values} = parseArgs({options:{
   'postgres-bin':{type:'string'}, ref:{type:'string',default:'HEAD'}, samples:{type:'string',default:'20'},
-  output:{type:'string'}, only:{type:'string',default:'all'},
+  'image-baseline':{type:'boolean'}, output:{type:'string'}, only:{type:'string',default:'all'},
 }});
 const samples = Number(values.samples);
 assert(Number.isInteger(samples) && samples >= 1 && samples <= 1000);
-assert(['all','build','read','feed','activity','progress','dashboard'].includes(values.only));
+assert(['all','build','read','feed','activity','progress','dashboard','images'].includes(values.only));
 if (values.output && existsSync(values.output)) throw Error('choose a new output path');
 const enabled = name => values.only === 'all' || values.only === name;
 const host = '127.0.0.1';
@@ -295,7 +295,9 @@ async function drive(base) {
 }
 
 try {
-  const {root,metrics} = build(source,values.ref,env);
+  const images=values.only==='images' ? await import('./images.mjs') : null;
+  if(values['image-baseline']) assert(images,'--image-baseline requires --only images');
+  const {root,metrics} = build(source,values.ref,env,images?.useLocalSources);
   report.build = metrics;
   console.error(metrics);
   renameSync(root,release); // no fallback to dependencies in the source directory
@@ -307,6 +309,7 @@ try {
   const port = portProbe.address().port;
   await new Promise(resolve=>portProbe.close(resolve));
   const base = 'http://'+host+':'+port;
+  const imageSources=await images?.createImages(release);
   const observer = fileURLToPath(new URL('./observe.mjs',import.meta.url));
   const usage = join(dir,'resource.json');
   app = spawn(process.execPath,['--import',observer,'server.js'],{cwd:release,stdio:['ignore',2,2],
@@ -329,7 +332,11 @@ try {
     await res.arrayBuffer();
     assert.equal(res.status,status,route);
   }
-  await drive(base);
+  if(images){
+    browser=await chromium.launch({channel:'chrome',headless:true,args:['--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1']});
+    report.chrome=browser.version();
+    report.images=await images.measureImages({browser,db,base,token,samples,sources:imageSources,baseline:values['image-baseline']});
+  }else await drive(base);
   app.kill('SIGTERM');
   await once(app,'exit');
   app = null;

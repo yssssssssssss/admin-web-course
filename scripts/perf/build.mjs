@@ -10,13 +10,14 @@ const copy = (from, to) => cpSync(from, to, {
 
 // Only committed files are exported. Never start the developer's .next server
 // or copy .env, uploads, the real Python environment, or any runtime state.
-export function build(dir, ref, env) {
+export function build(dir, ref, env, prepare) {
   const commit = git('rev-parse', '--verify', '--end-of-options', ref + '^{commit}');
   const archive = join(dir, 'source.tar');
   execFileSync('git', ['archive', '--output', archive, commit, '--', '.', ':(exclude).env*']);
   execFileSync('tar', ['-xf', archive], {cwd:dir});
   unlinkSync(archive);
   if (readdirSync(dir).some(name => name.startsWith('.env'))) throw Error('unexpected environment file');
+  prepare?.(dir);
   copy('node_modules', join(dir, 'node_modules'));
   // Tiny sentinels for ignored local directories, never copy real user files.
   const probes = ['venv', 'venv_dir', '副本', '-', '-2511221303'];

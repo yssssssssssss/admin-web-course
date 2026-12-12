@@ -1,0 +1,186 @@
+import assert from 'node:assert/strict';
+import {mkdirSync,readFileSync,writeFileSync} from 'node:fs';
+import {join} from 'node:path';
+import sharp from 'sharp';
+
+const prefix='/images/p10/';
+
+// Replace only the landing page's hard-coded content in the exported Git tree.
+// Both versions request the same local files through a real standalone server.
+export function useLocalSources(dir){
+  let hero=0,avatar=0,product=0;
+  for(const file of ['page.tsx','page.module.css']){
+    const path=join(dir,'src/app',file);
+    const code=readFileSync(path,'utf8')
+      .replace(/https:\/\/2\.z\.wiki\/[^"']+\.jpg/g,()=>prefix+'hero-'+(++hero)+'.jpg')
+      .replace(/https:\/\/classroom-1312406422\.cos\.ap-guangzhou\.myqcloud\.com\/avatars\/[^"']+\.jpg/g,
+        ()=>prefix+'avatar-'+(++avatar)+'.jpg')
+      .replace(/https:\/\/classroom-1312406422\.cos\.ap-guangzhou\.myqcloud\.com\/home\/slides\/[^"']+\.png/g,
+        ()=>prefix+'product-'+(++product)+'.jpg');
+    writeFileSync(path,code);
+  }
+  assert.deepEqual([hero,avatar,product],[1,6,4]);
+}
+
+// Reproducible resolution target. Texture and fine lines make quality loss
+// visible. Use unique paths so one image cannot satisfy the whole page.
+export async function createImages(release){
+  const dir=join(release,'public',prefix);
+  mkdirSync(dir,{recursive:true});
+  const sizes={hero:[1280,1920,1],avatar:[800,800,6],product:[1200,1500,4],feed:[1120,1600,30]};
+  const result={};
+  for(const [type,[width,height,count]] of Object.entries(sizes)){
+    const raw=Buffer.alloc(width*height*3);
+    let seed=457;
+    for(let y=0,i=0;y<height;y++){
+      for(let x=0;x<width;x++){
+        seed=(Math.imul(1664525,seed)+1013904223)>>>0;
+        const grain=(seed>>>27)-16;
+        const stripe=((x>>5)+(y>>5))%2 ? 38 : 0;
+        raw[i++]=55+Math.floor(x*100/width)+grain+stripe;
+        raw[i++]=45+Math.floor(y*130/height)+grain+stripe;
+        raw[i++]=110+Math.floor(38*Math.sin((x+y)/15))+grain+stripe;
+      }
+    }
+    const bytes=await sharp(raw,{raw:{width,height,channels:3}}).jpeg({quality:86}).toBuffer();
+    result[type]={width,height,bytes:bytes.length,count};
+    for(let i=1;i<=count;i++) writeFileSync(join(dir,type+'-'+i+'.jpg'),bytes);
+  }
+  return result;
+}
+
+// Count off-DOM Image.src assignments separately from network transfers.
+// Chrome's Resource Timing transferSize is zero for a reused browser response.
+function observe(){
+  performance.setResourceTimingBufferSize(2000);
+  const state=window.imageMetrics={helpers:0,lcp:0,cls:0};
+  const source=Object.getOwnPropertyDescriptor(HTMLImageElement.prototype,'src');
+  const helpers=new WeakSet();
+  window.Image=new Proxy(window.Image,{construct(target,args){
+    const image=Reflect.construct(target,args);
+    helpers.add(image);
+    return image;
+  }});
+  Object.defineProperty(HTMLImageElement.prototype,'src',{...source,set(value){
+    if(helpers.has(this) && value.includes('/images/p10/')) state.helpers++;
+    source.set.call(this,value);
+  }});
+  new PerformanceObserver(list=>{
+    for(const e of list.getEntries()){
+      state.lcp=e.startTime;
+      state.heroLcp=!!e.url?.includes('/images/p10/hero-');
+    }
+  }).observe({type:'largest-contentful-paint',buffered:true});
+  let start=-Infinity,last=-Infinity,score=0;
+  new PerformanceObserver(list=>{
+    for(const e of list.getEntries()){
+      if(e.hadRecentInput) continue;
+      if(e.startTime-last>=1000 || e.startTime-start>=5000){start=e.startTime;score=0;}
+      last=e.startTime;
+      score+=e.value;
+      state.cls=Math.max(state.cls,score);
+    }
+  }).observe({type:'layout-shift',buffered:true});
+}
+
+async function snapshot(page){
+  // Allow IntersectionObserver and the next paint to run before looking for
+  // quiet time. Avoid networkidle, which includes unrelated app requests.
+  await page.evaluate(async()=>{
+    const frame=()=>new Promise(resolve=>requestAnimationFrame(resolve));
+    await frame(); await frame();
+  });
+  await page.waitForFunction(()=>{
+    const images=performance.getEntriesByType('resource').filter(e=>decodeURIComponent(e.name).includes('/images/p10/'));
+    const last=images.reduce((v,e)=>Math.max(v,e.responseEnd),0);
+    return performance.now()-last>100 && [...document.images].every(img=>{
+      const rect=img.getBoundingClientRect();
+      return !img.currentSrc || rect.bottom<=0 || rect.top>=innerHeight || rect.left>=innerWidth || img.complete;
+    });
+  });
+  return page.evaluate(()=>{
+    const entries=performance.getEntriesByType('resource').filter(e=>decodeURIComponent(e.name).includes('/images/p10/'));
+    const downloads=entries.filter(e=>e.transferSize>0);
+    return {
+      ...window.imageMetrics,
+      lcp:Math.round(window.imageMetrics.lcp),
+      cls:Number(window.imageMetrics.cls.toFixed(5)),
+      downloads:downloads.length,
+      originals:downloads.filter(e=>new URL(e.name).pathname.startsWith('/images/p10/')).length,
+      body:downloads.reduce((sum,e)=>sum+e.encodedBodySize,0),
+      transfer:downloads.reduce((sum,e)=>sum+e.transferSize,0),
+    };
+  });
+}
+
+const visible=img=>img.evaluate(el=>el.complete && el.naturalWidth>0);
+async function feed(page,base){
+  await page.goto(base+'/feeds');
+  const title=page.getByRole('heading',{name:'Fixture',exact:true});
+  await title.waitFor();
+  const collapsed=await snapshot(page);
+  await title.click();
+  const rows=page.locator('[data-type=feed]');
+  await rows.nth(29).waitFor();
+  await rows.first().locator('img').waitFor();
+  const expanded=await snapshot(page);
+  assert(await visible(rows.first().locator('img')));
+  await rows.last().scrollIntoViewIfNeeded();
+  const last=rows.last().locator('img');
+  await last.waitFor();
+  const scrolled=await snapshot(page);
+  assert(await visible(last));
+  await last.click();
+  const large=page.getByAltText('预览图',{exact:true});
+  await large.waitFor();
+  await large.evaluate(img=>img.decode());
+  const preview=await snapshot(page);
+  assert.equal(await large.evaluate(img=>new URL(img.currentSrc).pathname),prefix+'feed-30.jpg');
+  assert.equal(await large.evaluate(img=>img.naturalWidth),1120);
+  return {collapsed,expanded,scrolled,preview};
+}
+
+async function landing(page,base){
+  await page.goto(base+'/');
+  await page.waitForFunction(()=>window.imageMetrics.lcp>0 &&
+    performance.getEntriesByType('resource').some(r=>r.name.includes('hero-1.jpg')));
+  const initial=await snapshot(page);
+  const avatar=page.getByAltText('小圆子',{exact:true});
+  await page.getByRole('heading',{name:'优秀案例'}).scrollIntoViewIfNeeded();
+  await avatar.waitFor();
+  const students=await snapshot(page);
+  assert(await visible(avatar),await avatar.evaluate(img=>img.currentSrc));
+  const stories=page.getByRole('heading',{name:'王牌产品'});
+  await stories.scrollIntoViewIfNeeded();
+  const product=page.locator('img[alt^="功能"]').first();
+  await product.waitFor();
+  const products=await snapshot(page);
+  assert(await visible(product));
+  return {initial,students,products};
+}
+
+export async function measureImages({browser,db,base,token,samples,sources,baseline}){
+  await db.configure.images();
+  const data=[];
+  for(let i=0;i<=samples;i++){
+    const context=await browser.newContext({viewport:{width:1366,height:768},deviceScaleFactor:1,serviceWorkers:'block'});
+    try{
+      await context.addCookies([{name:'admin_jwt',value:token,url:base}]);
+      await context.addInitScript(observe);
+      const page=await context.newPage();
+      page.setDefaultTimeout(10000);
+      const failures=[];
+      page.on('pageerror',e=>failures.push(e.message));
+      page.on('response',r=>{if(r.request().resourceType()==='image' && !r.ok()) failures.push(r.url());});
+      const result={...await landing(page,base),...await feed(page,base)};
+      assert.deepEqual(failures,[]);
+      if(!i) console.error('First run',result);
+      if(!baseline) {
+        assert.equal(result.expanded.helpers,0,'the list must use one image loader');
+        assert.equal(result.expanded.originals,0,'no full-size image before opening preview');
+      }
+      data.push(result);
+    }finally{await context.close();}
+  }
+  return {sources,first:data.shift(),samples:data};
+}

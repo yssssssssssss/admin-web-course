@@ -1,11 +1,17 @@
-import React, { useState, useEffect, useRef } from 'react';
+'use client';
+
+import { getImageProps } from 'next/image';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 
 interface LazyImageProps {
   src: string | null;
   alt?: string;
+  width: number;
+  height: number;
+  sizes?: string;
   className?: string;
-  placeholder?: React.ReactNode;
-  errorPlaceholder?: React.ReactNode;
+  placeholder?: ReactNode;
+  errorPlaceholder?: ReactNode;
   preload?: boolean;
   priority?: boolean;
   onClick?: () => void;
@@ -14,157 +20,120 @@ interface LazyImageProps {
   retryCount?: number;
 }
 
-/**
- * 图片懒加载组件
- * @description 使用Intersection Observer API实现图片懒加载，支持预加载、优先级设置和失败重试
- * @param {string | null} src - 图片URL
- * @param {string} [alt] - 图片替代文本
- * @param {string} [className] - 图片CSS类名
- * @param {React.ReactNode} [placeholder] - 加载占位符
- * @param {React.ReactNode} [errorPlaceholder] - 加载失败占位符
- * @param {boolean} [preload] - 是否预加载图片
- * @param {boolean} [priority] - 是否设置为高优先级加载
- * @param {function} [onLoad] - 图片加载成功回调
- * @param {function} [onError] - 图片加载失败回调
- * @param {number} [retryCount] - 加载失败重试次数，默认3次
- * @returns {React.ReactElement} 懒加载图片组件
- */
-export const LazyImage: React.FC<LazyImageProps> = ({
-  src,
-  alt = '',
-  className = '',
-  placeholder = (
-    <div className="bg-gray-200 animate-pulse w-full h-full flex items-center justify-center">
-      <span className="text-gray-500">加载中...</span>
-    </div>
-  ),
-  errorPlaceholder = (
-    <div className="bg-gray-200 w-full h-full flex items-center justify-center">
-      <span className="text-red-500">加载失败</span>
-    </div>
-  ),
-  preload = false,
-  priority = false,
-  onClick,
-  onLoad,
-  onError,
-  retryCount = 3
-}) => {
-  const [isLoaded, setIsLoaded] = useState(false);
-  const [hasError, setHasError] = useState(false);
-  const [retry, setRetry] = useState(0);
-  const imgRef = useRef<HTMLImageElement>(null);
-  const observerRef = useRef<IntersectionObserver | null>(null);
+// Only public, unmodified raster URLs belong in the shared Next image cache.
+// Signed links, existing transforms, blob previews and unfamiliar hosts stay direct.
+function canResize(src: string) {
+  if (!/\.(?:jpe?g|png|webp|avif)$/i.test(src) || /[?#\\]/.test(src)) return false;
+  if (src.startsWith('/images/')) return !src.includes('..') && !/%2e/i.test(src);
+  if (!src.startsWith('https://')) return false;
+  try {
+    const url = new URL(src);
+    return !url.username && !url.password && !url.port && (
+      url.hostname === 'classroom-1312406422.cos.ap-guangzhou.myqcloud.com' ||
+      url.hostname === '2.z.wiki' || url.hostname === process.env.NEXT_PUBLIC_COS_IMAGE_HOST
+    );
+  } catch {
+    return false;
+  }
+}
 
-  // 加载图片
-  const loadImage = () => {
-    if (!src) {
-      setHasError(true);
-      return;
+const pending = new Map<Element, () => void>();
+let observer: IntersectionObserver | undefined;
+
+function watch(element: Element, show: () => void) {
+  if (typeof IntersectionObserver !== 'function') {
+    show();
+    return;
+  }
+  observer ??= new IntersectionObserver(entries => {
+    for (const entry of entries) {
+      if (entry.isIntersecting) pending.get(entry.target)?.();
     }
-
-    const img = new Image();
-    
-    // 设置图片优先级
-    if (priority) {
-      img.fetchPriority = 'high';
+  }, { rootMargin: '160px' });
+  pending.set(element, show);
+  observer.observe(element);
+  return () => {
+    pending.delete(element);
+    observer?.unobserve(element);
+    if (!pending.size) {
+      observer?.disconnect();
+      observer = undefined;
     }
+  };
+}
 
-    img.onload = () => {
-      setIsLoaded(true);
-      if (onLoad) onLoad();
-    };
+// A source change also cancels outstanding observation and retry timers.
+export function LazyImage(props: LazyImageProps) {
+  return <ImageSlot key={props.src} {...props} />;
+}
 
-    img.onerror = () => {
-      if (retry < retryCount) {
-        // 重试加载
-        setTimeout(() => {
-          setRetry(prev => prev + 1);
-        }, 1000 * Math.pow(2, retry)); // 指数退避
-      } else {
-        setHasError(true);
-        if (onError) onError();
-      }
-    };
+function ImageSlot({
+  src, alt = '', width, height, sizes, className = '', placeholder,
+  errorPlaceholder = '加载失败', preload, priority, onClick, onLoad, onError, retryCount = 0,
+}: LazyImageProps) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const [near, setNear] = useState(false);
+  const [original, setOriginal] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [state, setState] = useState<'loading' | 'loaded' | 'failed' | 'retry'>('loading');
+  const active = near || preload || priority;
+  const resized = !!src && !original && canResize(src);
 
-    img.src = src;
+  useEffect(() => {
+    if (!active && src && ref.current) return watch(ref.current, () => setNear(true));
+  }, [active, src]);
+
+  useEffect(() => {
+    if (state !== 'retry') return;
+    const timer = setTimeout(() => {
+      setAttempt(value => value + 1);
+      setState('loading');
+    }, 1000 * 2 ** attempt);
+    return () => clearTimeout(timer);
+  }, [state, attempt]);
+
+  const fail = () => {
+    if (resized) {
+      setOriginal(true);
+      setState('loading');
+    } else if (attempt < Math.min(3, retryCount)) {
+      setState('retry');
+    } else {
+      setState('failed');
+      onError?.();
+    }
   };
 
-  // 初始化Intersection Observer
-  useEffect(() => {
-    // 如果已经加载或有错误，不再处理
-    if (isLoaded || hasError) return;
-
-    // 如果是预加载或优先级高，立即加载
-    if (preload || priority) {
-      loadImage();
-      return;
-    }
-
-    // 检查Intersection Observer是否可用
-    if ('IntersectionObserver' in window) {
-      observerRef.current = new IntersectionObserver(
-        (entries) => {
-          entries.forEach((entry) => {
-            if (entry.isIntersecting) {
-              loadImage();
-              // 加载后停止观察
-              if (observerRef.current) {
-                observerRef.current.unobserve(entry.target);
-                observerRef.current.disconnect();
-              }
-            }
-          });
-        },
-        {
-          rootMargin: '200px 0px', // 提前200px开始加载
-          threshold: 0.1 // 10%可见时开始加载
-        }
-      );
-
-      if (imgRef.current) {
-        observerRef.current.observe(imgRef.current);
-      }
-    } else {
-      // 降级处理：直接加载图片
-      loadImage();
-    }
-
-    return () => {
-      if (observerRef.current) {
-        observerRef.current.disconnect();
-      }
-    };
-  }, [src, preload, priority, isLoaded, hasError, retry]);
-
-  // 当重试计数变化时重新加载
-  useEffect(() => {
-    if (retry > 0) {
-      loadImage();
-    }
-  }, [retry]);
+  const failed = !src || state === 'failed';
+  const image = src && active && !failed && state !== 'retry' ? getImageProps({
+    src, alt, width, height, sizes, unoptimized: !resized,
+    loading: 'eager', fetchPriority: priority ? 'high' : 'auto',
+  }).props : null;
 
   return (
-    <div 
-      className={`lazy-image-container ${className}`}
-      onClick={onClick}
-      style={{ cursor: onClick ? 'pointer' : 'default' }}
-    >
-      {!isLoaded && !hasError && placeholder}
-      {hasError && errorPlaceholder}
-      <img
-        ref={imgRef}
-        src={src || ''}
-        alt={alt}
-        className={`lazy-image ${isLoaded ? 'opacity-100' : 'opacity-0'} transition-opacity duration-300`}
-        style={{
-          display: hasError ? 'none' : 'block',
-          width: '100%',
-          height: 'auto'
-        }}
-        // 阻止默认加载
-        loading={priority ? 'eager' : 'lazy'}
-      />
-    </div>
+    <span ref={ref} className={`relative block overflow-hidden ${className}`}
+      role={onClick ? 'button' : undefined} tabIndex={onClick ? 0 : undefined}
+      aria-label={onClick ? alt : undefined} onClick={onClick}
+      onKeyDown={onClick ? event => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          onClick();
+        }
+      } : undefined}>
+      {failed ? (
+        <span className="absolute inset-0 flex items-center justify-center bg-white/10 text-center text-xs text-current">
+          {errorPlaceholder}
+        </span>
+      ) : state !== 'loaded' && (
+        <span aria-hidden className="absolute inset-0 bg-current/5">{placeholder}</span>
+      )}
+      {image && (
+        // getImageProps supplies Next's selected sizes, srcSet and fallback src in one render.
+        // eslint-disable-next-line @next/next/no-img-element
+        <img key={`${original}-${attempt}`} {...image} alt={alt} draggable={false}
+          className="absolute inset-0 h-full w-full object-cover"
+          onLoad={() => { setState('loaded'); onLoad?.(); }} onError={fail} />
+      )}
+    </span>
   );
-};
+}

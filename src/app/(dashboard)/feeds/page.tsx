@@ -1133,6 +1133,7 @@ export default function FeedsPage() {
                               {feed.img_url && (
                                 <LazyImage
                                   src={feed.img_url}
+                                  width={56} height={80}
                                   alt={feed.feed_title || '商品图'}
                                   className="w-14 h-20 object-cover rounded border border-gray-700 shadow-sm cursor-pointer hover:opacity-90 transition-opacity"
                                   onClick={() => {
@@ -1979,7 +1980,8 @@ export default function FeedsPage() {
             
             {/* 预览图片 */}
             <img 
-              src={previewImageUrl} 
+              src={previewImageUrl}
+              fetchPriority="high"
               alt="预览图" 
               className="max-w-full max-h-[90vh] object-contain rounded-lg shadow-2xl"
             />

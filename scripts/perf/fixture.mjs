@@ -52,6 +52,10 @@ export async function fixture(dir, db = new PGlite()) {
       await this.activities(500);
       await db.exec("update activities set status='published' where sort_number%2=0");
     },
+    async images() {
+      await this.feeds(30);
+      await db.exec("update feeds set img_url='/images/p10/feed-'||sort_number||'.jpg'");
+    },
     async feeds(n) {
       await seedFeeds(db,n);
       feeds = rows(n, i => ({id:uuid(i+100),category_id:category,sort_number:i,
