@@ -268,8 +268,10 @@ async function drive(base) {
         await page.waitForFunction(first=>
           document.querySelector('[draggable=true] h4')?.textContent===first,crossPage ? 'A-'+(n-18) : 'A-2');
         if(db.dashboard) await page.getByText('排序已保存',{exact:true}).waitFor();
-        const uiMs=db.dashboard ? round(performance.now()-start) : undefined;
+        // Older versions had no toast. Time through successful response
+        // and verified on-screen order, plus the toast where available.
         assert.equal(await cards.last().locator('h4').textContent(),'A-1');
+        const uiMs=round(performance.now()-start);
         const saved = await db.order();
         assert.deepEqual(saved.map(a=>a.title),Array.from({length:n},(_,i)=>'A-'+((i+1)%n+1)));
         assert(saved.every((a,i)=>a.sort_number===i+1));
